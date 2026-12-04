@@ -8,9 +8,16 @@ const RunBoard=(()=>{
   const F={status:'all',building:'all',provider:'all',tier:0,query:'',list:'',view:'review'};
   try{Object.assign(F,JSON.parse(sessionStorage.getItem('autonote_board')||'{}'));}catch{}
   const remember=()=>{try{sessionStorage.setItem('autonote_board',JSON.stringify({...F,query:''}));}catch{}};
-  const lists=()=>S.data?.board?.lists||[];
+  // Past-day review (2026-11-21: "review prior morning runs per date"): a chosen day's board
+  // is fetched read-only and shown in place of the live one; today's labs never ride an old card.
+  let past=null,pastDay='',days=null;
+  const lists=()=>(past?past.lists:S.data?.board?.lists)||[];
+  const dayIso=d=>d.slice(0,4)+'-'+d.slice(4,6)+'-'+d.slice(6);
+  async function loadDays(){if(days||window.Hosted||S.data?.user?.role==='partner')return;days=[];try{days=(await api('/api/board')).days||[];render();}catch{days=null;}}
+  async function pickDay(d){if(!d){past=null;pastDay='';render();return;}try{const r=await api('/api/board?day='+encodeURIComponent(d));past=r.board;pastDay=d;F.list='';}catch(e){toast(e.message||'That day could not be loaded.');}render();}
+  const daySel=()=>{if(!days||!days.length)return '';return `<select class="rb-select${pastDay?' active':''}" data-board-select="board-day" aria-label="Run date"><option value="">Latest run</option>${days.map(d=>`<option value="${d}"${d===pastDay?' selected':''}>${new Date(dayIso(d)+'T12:00:00').toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'})}</option>`).join('')}</select>`;};
   const current=()=>lists().find(b=>b.slug===F.list)||lists()[0];
-  const resultsFor=id=>(S.data?.results||[]).filter(r=>r.patient_id===id);
+  const resultsFor=id=>past?[]:(S.data?.results||[]).filter(r=>r.patient_id===id);
   const building=p=>p.location_scope?.building||String(p.unit||'').replace(/^HMH\s+/,'').split(/\s+/)[0]||'Unknown';
   const unit=p=>p.location_scope?.unit||p.unit||'No location';
   // Building as it reads on the card, in front of the room: 'HMH DUNN' → 'Dunn';
@@ -143,7 +150,11 @@ const RunBoard=(()=>{
     }
     // Lactate only when it is flagged (a tier or critical) — it is a trigger.
     const lac=latest.get('lactate');
-    if(lac&&(lac.critical||(lac.threshold_tier??lac.tier))){const x=v('lactate');blocks.push([`Lac ${pad(x,x.t.length,'l')}`,'','']);}
+    // Elevated beta hydroxybutyrate sits right under lactate, or in its place (2026-11-21).
+    const flagged=r=>r&&(r.critical||(r.threshold_tier??r.tier)),extra=[];
+    if(flagged(lac)){const x=v('lactate');extra.push(`Lac ${pad(x,x.t.length,'l')}`);}
+    if(flagged(latest.get('bhb'))){const x=v('bhb');extra.push(`BHB ${pad(x,x.t.length,'l')}`);}
+    if(extra.length)blocks.push([extra[0],extra[1]||'','']);
     if(!blocks.length)return '';
     const newest=Math.max(...labs.map(r=>Date.parse(r.result_time)||0));
     const old=newest&&Date.now()-newest>24*3600000;
@@ -182,7 +193,7 @@ const RunBoard=(()=>{
     const status=`<span class="rb-status rb-${p.status}" title="${esc(p.label+(p.stage?' · '+p.stage:'')+(p.since?' · '+date(p.since):''))}">${esc(p.status==='in_progress'&&p.stage?p.stage:p.status==='failed'?'Failed':p.status==='retry'?'Retry':p.label||statusText[p.status])}</span>`;
     const tier=rank.tier?`<span class="rb-tier t${rank.tier}">${rank.critical?'!':''}T${rank.tier}</span>`:'';
     const noLabs=['queued','in_progress','held'].includes(p.status)?'labs pending':'no lab results today';
-    return `<details class="rb-card patient-card tier${rank.tier}" data-patient-id="${esc(p.patient_id)}" data-card-key="${esc(key)}"${shadeAttr(p.patient_id)} ${S.expandedPatients.has(key)?'open':''}><summary><div class="rb-line">${p.mrn?`<button type="button" class="rb-name rb-name-copy" data-action="copy-mrn" data-mrn="${esc(p.mrn)}" aria-label="Copy MRN ${esc(p.mrn)}" title="Tap to copy MRN"><strong>${esc(p.name)}</strong></button>`:`<strong class="rb-name">${esc(p.name)}</strong>`}${p.mrn?`<button type="button" class="patient-mrn" data-action="copy-mrn" data-mrn="${esc(p.mrn)}" aria-label="Copy MRN ${esc(p.mrn)}" title="Tap to copy MRN"><span class="mrn-value">${esc(p.mrn)}</span>${icon('copy')}</button>`:''}${tier}${p.flags.map(f=>`<span class="rb-flag" title="Wildcard left in the pended note">${esc(f)}</span>`).join('')}<span class="rb-dev">${esc(p.device_label||'—')}</span><span class="rb-stcol">${status}${(p.providers||[]).length?`<span class="rb-prov" title="Provider list">${esc(p.providers.join(', '))}</span>`:''}</span></div><div class="rb-where"><span class="rb-bed">${esc([bldg(p),p.bed||'—'].filter(Boolean).join(' '))}${p.away?' · in '+esc(p.away):''}</span>${p.attending?`<span class="rb-att" title="Hospitalist: ${esc(p.attending)}">${esc(attending(p.attending))}</span>`:''}</div>${fish||`<div class="rb-nolabs">${noLabs}</div>`}${imagingFace(p)}</summary><div class="rb-body"><div class="rb-meta"><span>${esc(p.label)}${p.since?' · '+esc(date(p.since)):''}${p.planned&&p.planned!==p.device?' · planned '+esc(p.planned):''}</span>${S.data?.user?.role==='partner'?'':`<button class="btn link small" data-action="patient" data-id="${esc(p.patient_id)}"${p.pended_ap?.text?' data-owner="sutaria" title="Open the pended note"':''}>${icon('note')} Notes</button>`}<button class="btn link small rb-unreview" data-action="board-unreview" data-id="${esc(p.patient_id)}">Mark unreviewed</button></div>${stack(p)}</div></details>`;
+    return `<details class="rb-card patient-card tier${rank.tier}" data-patient-id="${esc(p.patient_id)}" data-card-key="${esc(key)}"${shadeAttr(p.patient_id)} ${S.expandedPatients.has(key)?'open':''}><summary><div class="rb-line">${p.mrn?`<button type="button" class="rb-name rb-name-copy" data-action="copy-mrn" data-mrn="${esc(p.mrn)}" aria-label="Copy MRN ${esc(p.mrn)}" title="Tap to copy MRN"><strong>${esc(p.name)}</strong></button>`:`<strong class="rb-name">${esc(p.name)}</strong>`}${p.mrn?`<button type="button" class="patient-mrn" data-action="copy-mrn" data-mrn="${esc(p.mrn)}" aria-label="Copy MRN ${esc(p.mrn)}" title="Tap to copy MRN"><span class="mrn-value">${esc(p.mrn)}</span>${icon('copy')}</button>`:''}${tier}${p.flags.map(f=>`<span class="rb-flag" title="Wildcard left in the pended note">${esc(f)}</span>`).join('')}<span class="rb-dev">${esc(p.device_label||'—')}</span><span class="rb-stcol">${status}${(p.providers||[]).length?`<span class="rb-prov" title="Provider list">${esc(p.providers.join(', '))}</span>`:''}</span></div><div class="rb-where"><span class="rb-bed">${esc([bldg(p),p.bed||'—'].filter(Boolean).join(' '))}${p.away?' · in '+esc(p.away):''}</span>${p.attending?`<span class="rb-att" title="Hospitalist: ${esc(p.attending)}">${esc(attending(p.attending))}</span>`:''}</div>${fish||`<div class="rb-nolabs">${noLabs}</div>`}${imagingFace(p)}</summary><div class="rb-body"><div class="rb-meta"><span>${esc(p.label)}${p.since?' · '+esc(date(p.since)):''}${p.planned&&p.planned!==p.device?' · planned '+esc(p.planned):''}</span>${S.data?.user?.role==='partner'?'':`<button class="btn link small" data-action="patient" data-id="${esc(p.patient_id)}"${p.pended_ap?.text?' data-owner="sutaria" title="Open the pended note"':''}>${icon('note')} Notes</button>`}${window.CaseReview?.button(p)||''}<button class="btn link small rb-unreview" data-action="board-unreview" data-id="${esc(p.patient_id)}">Mark unreviewed</button></div>${stack(p)}</div></details>`;
   }
 
   function statusOk(p){
@@ -289,7 +300,7 @@ const RunBoard=(()=>{
   });
 
   function providerSel(b,sel){
-    const ps=b.providers||[];if(!ps.length)return '';
+    const ps=(b.providers||[]).filter(x=>x.count>0);if(!ps.length)return ''; // empty provider lists stay out of the picker (Neil 2026-12-04)
     const un=b.patients.filter(p=>!(p.providers||[]).length).length;
     const opts=[['all','All providers'],...(S.data?.user?.role!=='partner'&&ps.some(x=>x.label===MY_LIST)?[['mine','My list · '+MY_LIST]]:[]),...ps.map(x=>[x.label,x.label+' · '+x.count]),['unassigned','Unassigned · '+un]];
     if(!opts.some(([id])=>id===F.provider))F.provider='all';
@@ -297,15 +308,15 @@ const RunBoard=(()=>{
   }
   const asOf=b=>{const t=(b.providers||[]).map(x=>x.as_of).sort()[0];return t?' · assignments as of '+new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):'';};
   function page(){
-    const b=current();
-    if(!b)return RunView.strip()+head('Morning run','No morning run today yet. The board fills in as soon as a run publishes its list.')+empty('No run to show','Start a morning run; every patient appears here before the first note.','clock');
+    loadDays();const b=current();
+    if(!b)return RunView.strip()+`<div class="rb-row rb-selects">${daySel()}</div>`+head('Morning run','No morning run today yet. The board fills in as soon as a run publishes its list.')+empty('No run to show','Start a morning run; every patient appears here before the first note.','clock');
     const c=b.counts||{},n=k=>c[k]||0,count=(k,l,cls='',f=k)=>`<button type="button" class="rb-count ${cls}${F.status===f?' on':''}" data-action="board-count" data-id="${f}" title="Show these patients"><strong>${n(k)}</strong> ${l}</button>`;
     const buildings=[...new Set(b.patients.map(building))].sort();
     if(F.tier>MAX_TIER)F.tier=0;const tiers=[1,2].map(t=>[t,tierLeft(b,t)]);
     const pill=(action,value,label,active)=>`<button class="rb-pill ${active?'active':''}" data-action="${action}" data-id="${esc(value)}">${label}</button>`;
     // Filters as dropdowns (one row, no sideways scrolling on a phone).
     const sel=(action,label,opts,v,tierOpts)=>`<select class="rb-select${opts[0]&&v!==opts[0][0]?' active':''}" data-board-select="${action}" aria-label="${label}">${opts.map(([id,l])=>`<option value="${esc(id)}"${tierOpts&&id!=='0'?` data-tier-left="${esc(id)}"`:''}${id===v?' selected':''}>${esc(l)}</option>`).join('')}</select>`;
-    return RunView.strip()+`<div class="rb-head"><div><h1>${esc(b.list)}</h1><p class="small muted">${b.live?'<span class="rb-live"></span>Live · ':''}${b.passes.length} pass${b.passes.length===1?'':'es'} · started ${esc(date(b.started_at))}${esc(asOf(b))} · updated ${esc(age(S.data.updated_at))}</p></div>${lists().length>1?`<div class="rb-lists">${lists().map(x=>pill('board-list',x.slug,esc(x.list)+(x.live?' ●':''),x.slug===b.slug)).join('')}</div>`:''}</div>
+    return RunView.strip()+`<div class="rb-head"><div><h1>${esc(b.list)}</h1><p class="small muted">${b.live?'<span class="rb-live"></span>Live · ':''}${b.passes.length} pass${b.passes.length===1?'':'es'} · started ${esc(date(b.started_at))}${esc(asOf(b))} · updated ${esc(age(S.data.updated_at))}${pastDay?' · <strong>past day, read-only</strong>':''}</p>${daySel()}</div>${lists().length>1?`<div class="rb-lists">${lists().map(x=>pill('board-list',x.slug,esc(x.list)+(x.live?' ●':''),x.slug===b.slug)).join('')}</div>`:''}</div>
       <div class="rb-counts"><button type="button" class="rb-count${F.status==='all'?' on':''}" data-action="board-count" data-id="all" title="Show everyone"><strong>${b.total}</strong> patients</button>${count('processed','processed')}${count('pended','pended','ok')}${count('cardonly','labs only')}${count('consult','consult','warn')}${count('held','waiting for labs','warn')}${count('in_progress','in progress','run')}${count('retry','retry','warn')}${count('skipped','skipped')}${n('failed')+n('interrupted')?`<button type="button" class="rb-count bad${F.status==='attention'?' on':''}" data-action="board-count" data-id="attention" title="Show these patients"><strong>${n('failed')+n('interrupted')}</strong> failed</button>`:''}</div>
       <div class="rb-filters"><label class="rb-search">${icon('search')}<input id="board-search" type="search" placeholder="Name, MRN, bed, device, hospitalist" value="${esc(F.query)}" autocomplete="off" aria-label="Search the run"></label>
       <div class="rb-row rb-selects"><span class="rb-views">${(()=>{const vc=viewCounts(b),sh=prefs().shade;return pill('board-view','review',`To review · <span id="rb-n-todo">${vc.todo}</span>`,F.view==='review'||(!sh&&F.view==='done'))+(sh?pill('board-view','done',`Reviewed · <span id="rb-n-done">${vc.done}</span>`,F.view==='done'):'');})()}${pill('board-view','list','Full list',F.view==='list')}</span>${sel('board-tier','Tier',[['0','All tiers'],...tiers.map(([t,k])=>[String(t),'Tier '+t+' · '+k])],String(F.tier||0),true)}${sel('board-building','Building',[['all','All buildings'],...buildings.map(x=>[x,x])],F.building)}${providerSel(b,sel)}${cardControls()}${S.data?.user?.role==='partner'?'':'<button class="btn link small" data-action="settings">Sort settings</button>'}</div></div>
@@ -313,6 +324,7 @@ const RunBoard=(()=>{
   }
 
   function action(a,b){
+    if(a==='board-day'){pickDay(b.dataset.id);return true;}
     if(a==='board-list')F.list=b.dataset.id;
     else if(a==='board-tier')F.tier=Number(b.dataset.id);
     else if(a==='board-view'){F.view=['list','done'].includes(b.dataset.id)?b.dataset.id:'review';held.clear();}

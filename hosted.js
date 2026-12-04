@@ -91,7 +91,7 @@ const Hosted=(()=>{
     const h=S.data?.hosted;if(!h?.lists?.length)return '';
     const sel=document.querySelector('[data-board-select="board-provider"]'),cur=sel?.value||'all';
     const chip=(id,label,count,status,disabled)=>`<button type="button" class="hosted-chip${cur===id?' active':''}${status?.cls?' '+status.cls:''}" data-hosted-chip="${esc(id)}"${disabled?' disabled':''}><strong>${esc(label)}</strong>${count==null?'':` <span>${count}</span>`}${status?`<small>${esc(status.text)}</small>`:''}</button>`;
-    return `<div class="hosted-chips" aria-label="Provider lists">${chip('all','All · HRG-HMH',null,null,false)}${h.lists.map(l=>chip(l.label,l.label,l.count,listStatus(l,h.rewalk),!l.as_of||!sel||![...sel.options].some(o=>o.value===l.label))).join('')}</div>`;
+    return `<div class="hosted-chips" aria-label="Provider lists">${chip('all','All · HRG-HMH',null,null,false)}${h.lists.filter(l=>l.count>0).map(l=>chip(l.label,l.label,l.count,listStatus(l,h.rewalk),!l.as_of||!sel||![...sel.options].some(o=>o.value===l.label))).join('')}</div>`;
   }
   function decorate(){
     paintBanner();

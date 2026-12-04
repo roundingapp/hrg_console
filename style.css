@@ -43,3 +43,22 @@ html,body{overscroll-behavior-y:none}#pull-refresh{position:fixed;left:50%;trans
 .data-table{overflow:auto;margin-top:8px}
 .data-table table{width:100%;border-collapse:collapse;font-size:.85rem}
 .data-table th,.data-table td{text-align:left;padding:4px 8px;border-bottom:1px solid var(--line,#e5e7eb);vertical-align:top}
+
+/* 11/15: no top bar on desktop — sidebar carries the live dot + New consult. Phones keep the slim header (sidebar is hidden there). */
+.topbar{display:none}.live-dot{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;margin-left:-4px;border-radius:50%;flex-shrink:0}.live-dot .dot{width:8px;height:8px;box-shadow:0 0 0 3px var(--teal-light)}.live-dot:hover{background:var(--teal-light)}.sidebar-consult{margin:18px 2px 0}.sidebar .brand{padding-inline:8px}
+@media(max-width:1100px){.sidebar .brand{font-size:22px;gap:7px;padding-inline:4px}.sidebar .brand img{width:28px;height:28px}}
+@media(max-width:700px){.topbar{display:flex}.topbar .brand{font-size:23px}.topbar .live-dot{width:18px;margin-left:-3px}.top-actions .btn{white-space:nowrap}}
+@media(max-width:400px){.topbar{padding-inline:12px;gap:6px}}
+
+.dg-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:14px 0}
+.dg-bar select,.dg-bar input{font:inherit;padding:8px 10px;border:1px solid var(--line,#e5e7eb);border-radius:8px;background:var(--card,#fff);color:inherit}
+.dg-bar input{flex:1;min-width:200px}
+.dg-unit h2{font-size:.95rem;margin:22px 0 8px;letter-spacing:.02em}
+.dg-card{margin-bottom:10px}
+.dg-head{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline;margin-bottom:6px}
+.dg-mrn{font:inherit;font-size:.85rem;color:var(--muted,#6b7280);background:none;border:0;padding:0;cursor:pointer;font-variant-numeric:tabular-nums}
+.dg-sec{display:grid;grid-template-columns:70px 1fr;gap:10px;margin-top:6px}
+.dg-sec p{margin:0;font-size:.93rem;line-height:1.45;min-width:0;overflow-wrap:anywhere}
+.dg-card,.dg-unit{min-width:0;max-width:100%}
+.dg-lab{font-size:.72rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted,#6b7280);padding-top:3px}
+@media(max-width:560px){.dg-sec{grid-template-columns:1fr;gap:2px}}

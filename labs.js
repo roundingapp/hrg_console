@@ -5,7 +5,7 @@ const LabView = (() => {
   const chemistry = ['sodium','potassium','chloride','co2','bun','creatinine','glucose'];
   const cbc = ['wbc','hemoglobin','hematocrit','platelets'];
   const extras = ['calcium','magnesium','phosphorus','lactate'];
-  const labels = {sodium:'Na',potassium:'K',chloride:'Cl',co2:'CO₂',bun:'BUN',creatinine:'Cr',glucose:'Glu',wbc:'WBC',hemoglobin:'Hgb',hematocrit:'Hct',platelets:'Plt',calcium:'Ca',magnesium:'Mg',phosphorus:'Phos',lactate:'Lactate'};
+  const labels = {sodium:'Na',potassium:'K',chloride:'Cl',co2:'CO₂',bun:'BUN',creatinine:'Cr',glucose:'Glu',wbc:'WBC',hemoglobin:'Hgb',hematocrit:'Hct',platelets:'Plt',calcium:'Ca',magnesium:'Mg',phosphorus:'Phos',lactate:'Lactate',bhb:'BHB'};
   const fullTime = value => /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value || '') && Number.isFinite(Date.parse(value));
   const recent = (a,b) => (fullTime(b.result_time) ? Date.parse(b.result_time) : 0) - (fullTime(a.result_time) ? Date.parse(a.result_time) : 0) || String(b.captured_at).localeCompare(String(a.captured_at)) || a.id.localeCompare(b.id);
   const priority = results => {
