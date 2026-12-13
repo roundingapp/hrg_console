@@ -116,3 +116,7 @@ summary.rb-unit .ico{width:12px;height:12px;transition:transform .15s;transform:
 #hv-pop h4{margin:.3rem 0 .2rem;font-size:.8rem;text-transform:uppercase;letter-spacing:.03em;color:var(--muted,#667085)}
 #hv-pop ul{margin:0 0 .3rem;padding-left:1rem}
 #hv-pop p{margin:.25rem 0}
+/* the patient code: a tap copies it, like the MRN beside it; the padding is tap area only (the margins take it back) */
+button.patient-code{display:inline-block;flex:none;min-height:0;margin:-8px -6px -8px -1px;padding:8px 6px;border:0;border-radius:6px;background:none;font-family:inherit;font-size:11.5px;line-height:15px;font-weight:inherit;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;text-align:left;cursor:copy;-webkit-user-select:text;user-select:text}
+/* no copy symbol beside the MRN (Neil 2026-12-07); the tap still copies */
+.patient-mrn .ico{display:none}

@@ -19,7 +19,7 @@ const RunView=(()=>{
     if(!items.length)return '';
     const dates=[...new Set(items.map(g=>g.date))].sort().reverse();
     const parts=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(p=>[p.type,p.value]));
-    const today=parts.year+'-'+parts.month+'-'+parts.day;
+    const today=S.data?.board?.today||(parts.year+'-'+parts.month+'-'+parts.day);
     return dates.map(day=>{
       const key='live:'+(items[0].pipeline==='precache'?'precache':'other')+':'+day,attention=items.some(g=>g.date===day&&(bad(g)||g.state==='running'));
       const count=items.filter(g=>g.date===day).reduce((n,g)=>n+g.run_ids.length,0);
@@ -48,7 +48,7 @@ const RunView=(()=>{
     if(!items.length)return s.state==='scheduled'?`<div class="card precache-strip"><p class="small muted">${icon('clock')} Overnight precache · no recent run recorded · next ${esc(date(s.next_run_at))}</p></div>`:'';
     const day=items.map(g=>g.date).sort().reverse()[0];
     // One line (Neil 11/04: "collapsed into 1 line … click for more"); tap opens the full outcome dialog.
-    return items.filter(g=>g.date===day).map(g=>{const c=g.counts;return `<button type="button" class="card precache-strip" data-action="run-group-detail" data-id="${esc(g.id)}" data-run-group="${esc(g.id)}"><span class="precache-line">Overnight precache · <strong>${g.completed}</strong>${g.total===null?'':'/'+g.total}${c.consult?' · '+c.consult+' consults':''}${c.issues?' · <span class="issue">'+c.issues+' need recovery</span>':''}</span><span class="badge ${bad(g)?'amber':g.state==='finished'?'teal':'neutral'}">${status(g)}</span>${icon('arrow')}</button>`;}).join('');
+    return items.filter(g=>g.date===day).map(g=>{const c=g.counts;return `<button type="button" class="card precache-strip" data-action="run-group-detail" data-id="${esc(g.id)}" data-run-group="${esc(g.id)}"><span class="precache-line">Overnight precache${S.data?.board?.today&&day!==S.data.board.today?' · '+dayLabel(day):''} · <strong>${g.completed}</strong>${g.total===null?'':'/'+g.total}${c.consult?' · '+c.consult+' consults':''}${c.issues?' · <span class="issue">'+c.issues+' need recovery</span>':''}</span><span class="badge ${bad(g)?'amber':g.state==='finished'?'teal':'neutral'}">${status(g)}</span>${icon('arrow')}</button>`;}).join('');
   }
   function daily(){
     const items=groups().filter(g=>g.pipeline!=='precache'&&scoped(g)&&(S.list==='all'||g.list===S.list));

@@ -67,7 +67,7 @@ function render(quiet=false){
   if(quiet&&Handoff.signoutVisible()){void Handoff.checkSignout();return;}
   document.title='AutoNote · '+({today:'Today',review:'Morning run',patients:'Patients',work:'Requests',autoplan:'AutoPlan',digest:'Digest',data:'Data'}[S.view]);
   const body={today:today,review:reviewPage,patients:patientsPage,work:workPage,autoplan:autoplanPage,digest:()=>DigestView.page(),data:()=>DataView.page()}[S.view]();
-  $('#app').innerHTML=`<div class="shell"><aside class="sidebar">${brand()}<div class="eyebrow">Your workspace</div>${nav()}<button class="btn primary sidebar-consult" data-action="consult">${icon('plus')} New consult</button><div class="sidebar-footer"><div class="person"><span class="avatar">NS</span><div><strong class="small">${esc(S.data.user.name)}</strong><p class="small muted">Private workspace</p></div></div><button class="btn link small" data-action="settings">${icon('settings')} Console settings</button></div></aside><div class="workspace"><header class="topbar">${brand()}<div class="top-actions"><button class="icon-button" data-action="settings" aria-label="Console settings">${icon('settings')}</button><button class="btn primary" data-action="consult">${icon('plus')} New consult</button></div></header><main id="main">${S.error?`<div class="notice inline-error" role="alert">${esc(S.error)} <button class="btn link" data-action="reload">Retry</button></div>`:''}${body}</main></div></div>`;
+  $('#app').innerHTML=`<div class="shell"><aside class="sidebar">${brand()}<div class="eyebrow">Your workspace</div>${nav()}<button class="btn primary sidebar-consult" data-action="consult">${icon('plus')} New consult</button>${S.data.user.role==='owner'?`<button class="btn soft sidebar-code" data-action="code-tool"># Patient code</button>`:''}<div class="sidebar-footer"><div class="person"><span class="avatar">NS</span><div><strong class="small">${esc(S.data.user.name)}</strong><p class="small muted">Private workspace</p></div></div><button class="btn link small" data-action="settings">${icon('settings')} Console settings</button></div></aside><div class="workspace"><header class="topbar">${brand()}<div class="top-actions">${S.data.user.role==='owner'?'<button class="icon-button code-tool-btn" data-action="code-tool" aria-label="Patient code">#</button>':''}<button class="icon-button" data-action="settings" aria-label="Console settings">${icon('settings')}</button><button class="btn primary" data-action="consult">${icon('plus')} New consult</button></div></header><main id="main">${S.error?`<div class="notice inline-error" role="alert">${esc(S.error)} <button class="btn link" data-action="reload">Retry</button></div>`:''}${body}</main></div></div>`;
   bottomNav(nav(true));
   syncCardControls();
   Handoff.loadSignout();
@@ -116,10 +116,10 @@ function patientFinding(group){
 }
 function reviewPage(){return RunBoard.page();}
 function patientsPage(){return head('Your patients','Find a patient, review their data, and direct the next step.')+scope()+`<div class="segments handoff-tabs"><button data-action="patient-view" data-id="patients" class="${S.patientView==='signout'?'':'active'}">Patients</button><button data-action="patient-view" data-id="signout" class="${S.patientView==='signout'?'active':''}">Sign-out</button></div>`+(S.patientView==='signout'?Handoff.page():`<label class="search">${icon('search')}<input id="patient-search" type="search" placeholder="Name, MRN, room, or building" value="${esc(S.query)}" autocomplete="off" aria-label="Search patients"></label><div id="patient-results">${patientRows()}</div>`);}
-function patientRows(){const q=S.query.trim().toLowerCase(),patients=scopedPatients().filter(p=>[p.name,p.mrn,p.room,p.building,p.unit].join(' ').toLowerCase().includes(q));return patients.length?`<div class="patient-list">${patients.map(p=>{const urgent=S.data.results.filter(r=>r.patient_id===p.id&&r.tier===1&&!r.reviewed_at).length;return `<button class="patient-row" data-action="patient" data-id="${esc(p.id)}"><span class="room">${esc(p.room||'—')}</span><span class="grow"><h3>${esc(p.name)}</h3><span class="small muted">${esc(LocationView.label(p))} · MRN ${esc(p.mrn)}</span><span class="provider-tags">${providersFor(p)}</span></span>${urgent?`<span class="badge red">${urgent} priority</span>`:''}${icon('arrow','chevron')}</button>`;}).join('')}</div>`:empty('No patients match','Choose All locations or adjust the provider, list, or search.','search');}
+function patientRows(){const q=S.query.trim().toLowerCase(),patients=scopedPatients().filter(p=>[p.name,p.mrn,p.room,p.building,p.unit].join(' ').toLowerCase().includes(q));return patients.length?`<div class="patient-list">${patients.map(p=>{const urgent=S.data.results.filter(r=>r.patient_id===p.id&&r.tier===1&&!r.reviewed_at).length;return `<button class="patient-row" data-action="patient" data-id="${esc(p.id)}"><span class="room">${esc(p.room||'—')}</span><span class="grow"><h3>${esc(p.name)}</h3><span class="small muted">${esc(LocationView.label(p))} · MRN ${esc(p.mrn)}</span><span class="provider-tags">${providersFor(p)}</span></span>${p.intake?`<span class="badge amber">${esc(p.intake_status||'New consult')}</span>`:''}${urgent?`<span class="badge red">${urgent} priority</span>`:''}${icon('arrow','chevron')}</button>`;}).join('')}</div>`:empty('No patients match','Choose All locations or adjust the provider, list, or search.','search');}
 function workPage(){const requests=S.data.requests.filter(r=>LocationView.requestMatches(r.payload)&&scopeIncludes(r.payload.provider_id)&&(S.list==='all'||r.payload.list===S.list||r.payload.lists?.includes(S.list)||!r.payload.list&&!r.payload.lists));return head('Your requests','A clear record of what you asked for and where it stands.')+scope()+`<div class="notice info">${esc(S.data.activation.message)}</div>${S.location!=='all'||S.building!=='all'?`<p class="small muted">Patient requests: ${esc(LocationView.selectedLabel())}. List-wide requests remain visible.</p>`:''}${requests.length?requests.map(requestCard).join(''):empty('Nothing waiting on your behalf','Refresh a list, add a consult, or request a note revision. Its status will stay here.','work')}<div class="sectionhead"><h2>Recent note revisions</h2></div>${S.data.revisions.filter(r=>scopeIncludes(r.provider_id)&&LocationView.matches(r)&&(S.list==='all'||LocationView.patient(r)?.lists.includes(S.list))).map(r=>{const p=S.data.patients.find(p=>r.note_id.startsWith(p.id+':'));return `<div class="card"><div class="row"><div><h3>${esc(p?.name||'Patient revision')}</h3><p class="small muted">${esc(shortProvider(r.provider_id))} · ${esc(r.state.replaceAll('_',' '))}</p></div><button class="btn soft" data-action="patient" data-id="${esc(p?.id||'')}">Review</button></div></div>`;}).join('')||'<p class="small muted">Saved revisions and authored proposals will appear here.</p>'}`;}
 function refreshOutcomeSummary(outcomes){return [['captured','captured'],['claimed','in progress'],['pending','waiting'],['needs_reconciliation','need attention'],['not_attempted','not attempted']].map(([state,label])=>{const count=outcomes.filter(o=>o.state===state).length;return count||state==='captured'?`${count} ${label}`:'';}).filter(Boolean).join(' · ');}
-function requestCard(r){const p=r.payload,local=p.destination==='provider A/P revision',status=r.evidence?.consumption_state==='withdrawn'?'Morning revision withdrawn':r.evidence?.consumption_state==='superseded'?'Replaced by newer revision':r.evidence?.consumption_state==='claimed'?'Being used by morning run':r.evidence?.consumption_state==='consumed'?'Used in verified morning note':r.evidence?.consumption_state==='conflict'?'Source changed · review revision':r.evidence?.consumption_state==='needs_reconciliation'?'Morning result needs reconciliation':r.state==='running'?(p.kind==='refresh'?'Refreshing clinical data':local?'Saving morning revision':p.kind==='morning'?'Preparing morning notes':p.kind==='capture_note'?'Reading current note':'Updating in Epic'):r.state==='succeeded'?(p.kind==='refresh'?'Refresh verified':local?'Approved for morning':'Verified in Epic'):(requestStates[r.state]||r.state);return `<article class="card request-card"><div class="row start"><div class="request-label">${esc(labels[p.kind]||p.kind)}</div><span class="badge ${r.state==='cancelled'?'neutral':'amber'}">${esc(status)}</span></div><div class="request-detail">${esc(shortProvider(p.provider_id))} · ${esc(p.list||p.name||p.destination||'Patient-specific request')}${p.kind==='consult'?`<br>MRN ${esc(p.mrn)} · ${p.lists.map(esc).join(' · ')}<br>${p.prepare?'Consult preparation explicitly requested':'List additions only · no consult preparation'}`:''}</div><div class="time">Requested ${date(r.created_at)}</div>${r.evidence?.message?`<p class="small">${esc(r.evidence.message)}</p>`:''}${p.kind==='refresh'&&r.evidence?.outcomes?`<p class="small">${esc(refreshOutcomeSummary(r.evidence.outcomes))}</p>`:''}${r.evidence?.same_note_row?'<p class="small">Verified in Epic · existing note updated</p>':''}${['awaiting_activation','queued'].includes(r.state)?`<button class="btn compact" data-action="cancel" data-id="${r.id}">Cancel request</button>`:''}</article>`;}
+function requestCard(r){const p=r.payload,local=p.destination==='provider A/P revision',status=r.evidence?.consumption_state==='withdrawn'?'Morning revision withdrawn':r.evidence?.consumption_state==='superseded'?'Replaced by newer revision':r.evidence?.consumption_state==='claimed'?'Being used by morning run':r.evidence?.consumption_state==='consumed'?'Used in verified morning note':r.evidence?.consumption_state==='conflict'?'Source changed · review revision':r.evidence?.consumption_state==='needs_reconciliation'?'Morning result needs reconciliation':r.state==='running'?(p.kind==='refresh'?'Refreshing clinical data':local?'Saving morning revision':p.kind==='morning'?'Preparing morning notes':p.kind==='capture_note'?'Reading current note':'Updating in Epic'):r.state==='succeeded'?(p.kind==='refresh'?'Refresh verified':p.kind==='consult'?(r.evidence?.result==='lists_only'?'Added to lists':'Consult pended'):local?'Approved for morning':'Verified in Epic'):(p.kind==='consult'&&{queued:'Sent to AutoNote',needs_reconciliation:'Needs attention'}[r.state]||requestStates[r.state]||r.state);return `<article class="card request-card"><div class="row start"><div class="request-label">${esc(labels[p.kind]||p.kind)}</div><span class="badge ${r.state==='cancelled'?'neutral':'amber'}">${esc(status)}</span></div><div class="request-detail">${esc(shortProvider(p.provider_id))} · ${esc(p.list||p.name||p.destination||'Patient-specific request')}${p.kind==='consult'?`<br>MRN ${esc(p.mrn)} · ${p.lists.map(esc).join(' · ')}<br>${p.prepare?'Add to lists · pend the consult':'Add to lists only · no consult note'}`:''}</div><div class="time">Requested ${date(r.created_at)}</div>${r.evidence?.message?`<p class="small">${esc(r.evidence.message)}</p>`:''}${p.kind==='refresh'&&r.evidence?.outcomes?`<p class="small">${esc(refreshOutcomeSummary(r.evidence.outcomes))}</p>`:''}${r.evidence?.same_note_row?'<p class="small">Verified in Epic · existing note updated</p>':''}${['awaiting_activation','queued'].includes(r.state)?`<button class="btn compact" data-action="cancel" data-id="${r.id}">Cancel request</button>`:''}</article>`;}
 
 
 let lastFocus=null;
@@ -138,13 +138,32 @@ function openRefresh(kind='refresh'){
   S.modal={kind,requestKey:crypto.randomUUID()};
 }
 function openConsult(notification=null){
-  S.attachment=null;const owner=selectedProvider();
-  dialog('New consult','Add the patient to the right lists. Prepare only when you choose.',`<div class="segments"><button class="active" data-action="intake-tab" data-tab="screenshot">Screenshot / text</button><button data-action="intake-tab" data-tab="notification">Haiku order</button><button data-action="intake-tab" data-tab="mrn">MRN</button></div><div id="intake-screenshot"><label class="dropzone" id="dropzone" for="screenshot-file">${icon('upload')}<strong>Paste or choose a screenshot</strong><p>PNG, JPEG, WebP · text is extracted on this Mac</p><input type="file" id="screenshot-file" accept="image/png,image/jpeg,image/webp"></label><div id="upload-status" class="small muted"></div><label for="intake-text">Consult message or extracted text</label><textarea id="intake-text" placeholder="Paste the message here. Confirm the patient details below."></textarea></div><div id="intake-notification" class="hidden"><button class="btn soft" data-action="refresh-notifications">${icon('refresh')} Check Haiku for new orders</button><div class="notice info">${S.data.notifications.length?'Select a captured notification. Patient identity is still verified before any Epic action.':'No verified notification capture is available. This does not mean there are no new orders.'}</div><div id="notification-patients">${notificationPatients()}</div></div><div class="step-label">Patient & ownership</div><div class="fieldgrid"><div><label for="consult-mrn">MRN</label><input id="consult-mrn" inputmode="numeric" autocomplete="off" placeholder="Enter MRN"></div><div><label for="consult-name">Patient name</label><input id="consult-name" autocomplete="off" placeholder="Confirm name"></div></div><label for="consult-provider">Responsible provider</label><select id="consult-provider">${providerOptions(owner)}</select><div class="step-label">Add to lists</div><div id="consult-lists" class="listchecks">${consultLists(owner)}</div><label for="other-list">Another exact list (optional)</label><input id="other-list" placeholder="Exact Epic list name"><div class="divider"></div><label class="check"><input id="prepare-consult" type="checkbox"><span><strong>Also prepare the consult note</strong><br><span class="muted">Leave off to add to lists only.</span></span></label>${window.CaseReview?`<label class="check"><input id="full-review" type="checkbox"><span><strong>Full review</strong><br><span class="muted">Read the whole chart once, then show what is new each day on this patient’s card.</span></span></label>`:''}<label class="check"><input id="confirm-identity" type="checkbox"><span>I checked the intended patient and MRN above. AutoNote must verify their identity and list membership in Epic.</span></label>`,`<button class="btn" data-action="close">Cancel</button><button class="btn primary" data-action="submit-consult">Review request ${icon('arrow')}</button>`);
+  S.attachment=null;S.autofill=null;const owner=selectedProvider(),mine=S.data?.user?.role==='owner';
+  // Redesigned 2026-12-09 (Neil: "redesign the whole new consult page I don't like it"). Top to bottom: a picture
+  // (paste, camera, photos) or an MRN -> the patients, each with its code -> pend a note or lists only -> lists -> Run.
+  // An MRN typed here shows the code it already has at once; one with none gets a Make code button.
+  dialog('New consult','',`<div class="cx">
+<div class="cx-source" id="dropzone"><button type="button" class="cx-tile cx-main" data-action="paste-screenshot">${icon('upload')}<span>Paste</span></button><label class="cx-tile" for="screenshot-camera">${icon('image')}<span>Camera</span></label><input type="file" id="screenshot-camera" accept="image/*" capture="environment"><label class="cx-tile" for="screenshot-file">${icon('note')}<span>Photos</span></label><input type="file" id="screenshot-file" accept="image/*"></div>
+<div id="upload-status" class="cx-status" aria-live="polite"></div>
+<div id="consult-picks"></div>
+<div class="cx-card"><div class="cx-mrnrow"><div class="cx-field"><label for="consult-mrn">MRN</label><input id="consult-mrn" inputmode="numeric" autocomplete="off" placeholder="Type or paste one"></div><div id="consult-code" class="cx-code" aria-live="polite"${mine?'':' hidden'}></div></div><div class="cx-field"><label for="consult-name">Name <span class="cx-opt">optional</span></label><input id="consult-name" autocomplete="off"></div></div>
+<div class="cx-h">What to do</div>
+<div class="cx-seg" role="radiogroup" aria-label="What to do"><button type="button" role="radio" aria-checked="true" class="on" data-action="consult-mode" data-only="0">${icon('note')}<span>Pend consult</span></button><button type="button" role="radio" aria-checked="false" data-action="consult-mode" data-only="1">${icon('patients')}<span>Lists only</span></button></div><input type="checkbox" id="lists-only" hidden>
+<div class="cx-h">Add to lists</div>
+<div id="consult-lists" class="cx-chips">${consultLists(owner)}</div>
+<details class="consult-more"><summary>More options</summary><label for="consult-provider">Responsible provider</label><select id="consult-provider">${providerOptions(owner)}</select><label for="other-list">Another exact list</label><input id="other-list" placeholder="Exact Epic list name"><label for="intake-text">Consult message, or the text read from the picture</label><textarea id="intake-text" placeholder="Paste a message here."></textarea><div id="intake-notification"><button class="btn soft" data-action="refresh-notifications">${icon('refresh')} Check Haiku for new orders</button><div class="notice info">${S.data.notifications.length?'Select a captured notification. Patient identity is still verified before any Epic action.':'No verified notification capture is available. This does not mean there are no new orders.'}</div><div id="notification-patients">${notificationPatients()}</div></div>${window.CaseReview?`<label class="check"><input id="full-review" type="checkbox"><span><strong>Full review</strong><br><span class="muted">Read the whole chart once, then show what is new each day on this patient’s card.</span></span></label>`:''}</details>
+</div>`,`<button class="btn primary cx-run" data-action="submit-consult">Run</button>`);
   S.modal={kind:'consult',requestKey:crypto.randomUUID()};if(notification)fillNotification(notification);
 }
+// "Pend the consult" or "Lists only": two buttons over the one #lists-only box everything else reads.
+function consultMode(only){
+  const box=$('#lists-only');if(!box)return;box.checked=!!only;
+  document.querySelectorAll('[data-action="consult-mode"]').forEach(b=>{const on=(b.dataset.only==='1')===!!only;b.classList.toggle('on',on);b.setAttribute('aria-checked',String(on));});
+  consultButton();
+}
 function notificationPatients(){const rows=S.data.notifications.filter(n=>(!n.provider_id||scopeIncludes(n.provider_id))&&LocationView.matches(n));return LocationView.control('notification-location-filter')+(rows.map(n=>`<button class="patient-row" data-action="pick-notification" data-id="${esc(n.id)}"><span class="grow"><h3>${esc(n.name)}</h3><span class="small muted">${esc(n.text)}</span></span>${icon('arrow')}</button>`).join('')||'<p class="small muted">No captured notifications match these filters.</p>');}
-function consultLists(owner){const provider=S.data.providers.find(p=>p.id===owner);return ['.HRG-HMH',...provider.lists.filter(l=>l!=='.HRG-HMH')].map(l=>`<label class="check"><input type="checkbox" name="consult-list" value="${esc(l)}" checked ${l==='.HRG-HMH'?'disabled':''}><span>${esc(l)}${l==='.HRG-HMH'?' · always included':''}</span></label>`).join('');}
-function fillNotification(id){const n=S.data.notifications.find(n=>n.id===id);if(!n)return;$('#consult-mrn').value=n.mrn;$('#consult-name').value=n.name;$('#intake-text').value=n.text;toast('Notification selected. Confirm the patient details.');}
+function consultLists(owner){const provider=S.data.providers.find(p=>p.id===owner);return ['.HRG-HMH',...provider.lists.filter(l=>l!=='.HRG-HMH')].map(l=>`<label class="cx-chip${l==='.HRG-HMH'?' locked':''}"><input type="checkbox" name="consult-list" value="${esc(l)}" checked ${l==='.HRG-HMH'?'disabled':''}><span>${icon('check')}${esc(l)}${l==='.HRG-HMH'?' <em>always</em>':''}</span></label>`).join('');}
+function fillNotification(id){const n=S.data.notifications.find(n=>n.id===id);if(!n)return;$('#consult-mrn').value=n.mrn;$('#consult-name').value=n.name;$('#intake-text').value=n.text;toast('Order selected.');}
 function openPatient(id,owner=null){return NoteSheet.open(id,owner);}
 function runDetail(id){const r=S.data.runs.find(r=>r.id===id);if(!r)return;const c=outcomeCounts(r);dialog(esc(r.pipeline==='precache'?'Overnight capture':'Run details'),`${esc(r.list)} · ${date(r.started_at)}`,`<div class="notice info">${esc(r.liveness||'Run completion recorded')} · ${r.completed}/${r.total??'?'} patients accounted for.</div><div class="row"><span class="badge teal">${c.ready} prepared/captured</span><span class="badge amber">${c.consult} consults</span><span class="badge red">${c.issues} need attention</span></div>${LocationView.outcomeSummary(r.outcomes)}${r.outcomes.filter(LocationView.matches).map(o=>`<div class="result-outcome">${icon(['pended','precached','triage_captured'].includes(o.state)?'check':'alert',o.state==='failed'?'bad':'')}<div><button data-action="patient" data-id="${esc(o.patient_id)}"><h3>${esc(o.name)}</h3></button><p>${esc(o.reason||o.state.replaceAll('_',' '))}</p></div></div>`).join('')||'<p class="audit-note">No patient outcomes match this location.</p>'}`);S.modal={kind:'run',id};}
 function settings(){dialog('Console settings','Your connected workspace.',`<div class="settings-block"><h3>Refresh console</h3><p>Pull down from the top of any screen or sheet to refresh. Text you’re editing stays in place.</p><button class="btn soft" data-action="refresh-console">${icon('refresh')} Refresh console</button><button class="btn" data-action="reload-console">Reload app</button></div>${RunBoard.settingsBlock()}<div class="settings-block"><h3>Clinical execution</h3><p>${esc(S.data.activation.message)} Approved morning revisions are used only after the normal source and note checks pass. Other workflows show their activation state in Requests.</p></div><div class="settings-block"><h3>Coverage & freshness</h3><p>Source checked ${esc(date(S.data.updated_at))}. This is a source-read time, not the specimen time.</p>${S.data.warnings.map(w=>`<div class="notice">${esc(w)}</div>`).join('')||'<p>No source-read warnings reported.</p>'}</div><div class="settings-block"><h3>Your review preferences</h3><p>Tier 1: K &gt;5 / &lt;3; Na &gt;150 / &lt;125; CO₂ &lt;17; Phos &gt;6 / &lt;1.5; Mg &lt;1.2; lactate &gt;3; total Ca &gt;11. Values use the configured US units. Critical source flags remain prominent.</p><p>Lab tiers include only unreviewed results collected in the last 24 hours. Older or undated labs stay in history. These are review priorities. Review is personal and never implies clinical resolution.</p></div><div class="settings-block"><h3>Access</h3><p>${esc(S.data.user.name)} · ${esc(S.data.user.role)}. Additional users remain disabled until their provider permissions are configured.</p>${S.data.user.private_access?'<p class="small muted">Your private connection opens this workspace automatically.</p>':'<button class="btn" data-action="lock">Lock this browser tab</button>'}</div>`,'',true);S.modal={kind:'settings'};}
@@ -157,7 +176,218 @@ async function copyMrn(button){
 function modalError(e){if($('#modal-error'))$('#modal-error').textContent=e.message;else toast(e.message);}
 async function busy(fn,element){if(S.busy)return;S.busy=true;if(element)element.disabled=true;NoteSheet.sync();try{await fn();}catch(e){modalError(e);}finally{S.busy=false;if(element?.isConnected)element.disabled=false;NoteSheet.sync();}}
 async function sendRequest(payload,key){await api('/api/requests',{key,payload});closeDialog();await load();setView('work');toast('Request saved. Follow its status here.');}
-async function upload(file){if(!file)return;if(file.size>8000000)throw Error('Choose a screenshot smaller than 8 MB.');$('#upload-status').textContent='Reading screenshot on this Mac…';const raw=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(file);});const value=await api('/api/extract',{image:raw});S.attachment=value.attachment;$('#intake-text').value=value.text;$('#upload-status').textContent=value.message;const match=value.text.match(/\bMRN\s*[:#]?\s*(\d{5,12})\b/i);if(match)$('#consult-mrn').value=match[1];}
+async function asPng(blob){const bmp=await createImageBitmap(blob),c=document.createElement('canvas');c.width=bmp.width;c.height=bmp.height;c.getContext('2d').drawImage(bmp,0,0);return new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(Error('convert')),'image/png'));}
+// Every number in the picture that could be an MRN, in reading order, each with the words beside it. A number after
+// the word "MRN" is one for sure. A patient header shows it with no label (sex, age, birth date, number), so with no
+// labelled number every lone 7-10 digit number is a candidate. The words are the number's own line, or the line
+// right above it when that line holds no number of its own: a number never borrows another patient's line.
+// A number with no "MRN" label is doubtful (doubt) when it is the wrong length for an MRN here (7-9 digits) or its own
+// line says it is something else (a visit, an account, a phone): it is listed unticked and gets no code or card
+// until he ticks it (Neil 2026-12-09).
+function consultMrns(text){
+  text=String(text||'');const seen=new Set(),out=[],wordy=r=>/[A-Za-z]{3}/.test(r.replace(/\bMRN\b/gi,''));
+  const other=/\b(visit|csn|acct|account|har|phone|tel|cell|fax|pager|encounter|enc|order|ref|ssn|fin|npi)\b/i;
+  const scan=(re,labelled)=>{for(const m of text.matchAll(re)){
+    const b=m[1].replace(/^0+/,'');if(seen.has(b))continue;seen.add(b);
+    const at=m.index+m[0].lastIndexOf(m[1]),above=text.slice(0,at).split('\n'),own=above.pop()+text.slice(at+m[1].length).split('\n')[0],up=above.reverse().find(r=>r.trim())||'';
+    out.push({mrn:m[1],doubt:!labelled&&(b.length<7||b.length>9||other.test(own)),beside:(wordy(own)?own:wordy(up)&&!/\d{5}/.test(up)?up:'').replace(/\bMRN\b[\s:#.]*/gi,' ').replace(/\s+/g,' ').trim().slice(0,70)});}};
+  scan(/\bMRN\b\D{0,4}(\d{5,12})\b/gi,true);
+  if(!out.length)scan(/(?:^|[^\d\/.\-])(\d{7,10})(?![\d\/\-]|\.\d)/g,false);
+  return out;
+}
+// One tick box each. Every patient read from the picture is ticked for him and he unticks anyone who should not be
+// done (Neil 2026-12-09; before that nobody was ticked). A doubtful number starts unticked and says so. The patient
+// code beside each MRN is filled in by consultCodes() as soon as it is made.
+function consultPicks(found,onConsole){
+  const bare=v=>String(v||'').trim().replace(/^0+/,'');
+  return `<div class="cx-h">From the picture <span>· untick anyone not to do</span></div><div class="cx-picks">`+found.map(f=>{
+    const p=onConsole(f.mrn),who=p?p.name:f.beside,sure=!!p||!f.doubt;
+    return `<label class="cx-pick"><input type="checkbox" name="consult-pick" value="${esc(f.mrn)}"${sure?' checked':''}><span class="cx-pick-body"><span class="cx-pick-top"><strong class="cx-num">${esc(f.mrn)}</strong><span class="intake-code cx-codechip" data-intake-code="${esc(bare(f.mrn))}"></span>${p?'<span class="cx-tag">on console</span>':''}</span>${who?`<span class="cx-who">${esc(who)}</span>`:''}${sure?'':`<span class="cx-doubt" data-intake-doubt="${esc(bare(f.mrn))}">Not sure this is an MRN. Tick it if it is.</span>`}</span></label>`;}).join('')+'</div>';
+}
+// Every MRN on the form gets its patient code and its console card now, before Run (Neil 2026-12-09: "codes auto
+// generated and displayed right there immediately per patient ... a card generated immediately in the console").
+// A doubtful number (make:false) is only looked up: the patient database knowing it is what ticks it. Owner only. If
+// this fails the form works as before, and Run still makes the code.
+async function consultIntake(items){
+  const modal=S.modal;if(!items.length||!modal||S.data?.user?.role!=='owner')return;
+  const bare=v=>String(v||'').trim().replace(/^0+/,'');let v;
+  try{v=await api('/api/consult-intake',{items,attachment:S.attachment});}catch{return;}
+  if(S.modal!==modal)return;
+  modal.codes=modal.codes||{};
+  for(const p of v.patients||[]){
+    modal.codes[bare(p.mrn)]=p.code||'';(modal.known=modal.known||{})[bare(p.mrn)]=!!p.known;
+    const doubt=document.querySelector(`[data-intake-doubt="${bare(p.mrn)}"]`);
+    if(doubt&&p.stored){const box=doubt.closest('label')?.querySelector('[name="consult-pick"]');if(box&&p.known)box.checked=true;doubt.textContent=p.known?'The patient database knows this MRN.':'';doubt.removeAttribute('data-intake-doubt');}
+  }
+  consultCodes();consultButton();
+  if((v.patients||[]).some(p=>p.stored))window.PatientCodes?.refresh();    // the new card shows its code too
+}
+function consultCodes(){
+  const codes=S.modal?.codes||{},bare=v=>String(v||'').trim().replace(/^0+/,'');
+  document.querySelectorAll('[data-intake-code]').forEach(el=>{const c=codes[el.dataset.intakeCode]||'';if(el.textContent!==c)el.textContent=c;});
+  const line=$('#consult-code'),typed=bare($('#consult-mrn').value),c=codes[typed];
+  if(!line)return;
+  if(c)return CodeBox.paint(line,{code:c,note:(S.modal?.known?.[typed]?'historical code':'new code')+' · card on the console'});
+  CodeBox.paint(line,typed?(S.modal?.looked||{})[typed]||{}:{});
+}
+// The patient code for an MRN, on the New consult form and in the Patient code box (Neil 2026-12-09: "the ability to
+// generate a code for an MRN - if an MRN already has a code then it should pre populate with that"). Looking is
+// read-only (/api/code); only the Make code tap makes one. Owner only.
+const CodeBox={
+  timer:null,
+  ok(v){return /^\d{5,12}$/.test(String(v||'').trim())&&/[1-9]/.test(v);},
+  paint(el,st){
+    if(!el)return;
+    const html=st.code?`<button type="button" class="patient-code cx-codechip big" data-code="${esc(st.code)}" title="Tap to copy patient code">${esc(st.code)}</button><span class="cx-codenote">${esc(st.note||'')}</span>`
+      :st.checking?'<span class="cx-codenote">Checking…</span>'
+      :st.none?`<button type="button" class="btn soft compact" data-action="make-code">${icon('plus')} Make code</button><span class="cx-codenote">No code yet</span>`
+      :st.error?`<span class="cx-codenote bad">${esc(st.error)}</span>`:'';
+    const ds=el.dataset||(el.dataset={});if(ds.html!==html){el.innerHTML=html;ds.html=html;}
+  },
+  // look up as he types; the answer is kept for that MRN so the form can show it again without asking
+  look(mrn,done){
+    clearTimeout(this.timer);const m=String(mrn||'').trim();
+    if(!this.ok(m))return done({});
+    const key=m.replace(/^0+/,''),seen=(S.codeSeen=S.codeSeen||{})[key];
+    if(seen?.code)return done(seen);
+    done({checking:true});
+    this.timer=setTimeout(async()=>{
+      let st;try{const v=await api('/api/code',{mrn:m});st=v.code?{code:v.code,note:'existing code',mrn:v.mrn}:{none:true,mrn:v.mrn};}catch(e){st={error:e.message};}
+      if(st.code)S.codeSeen[key]=st;done(st,m);
+    },250);
+  },
+};
+// Neil 2026-12-09: an MRN with no code gets one at once and says "new code", and its card is made; one seen before
+// says "historical code". Made only for a whole MRN: 9 digits as he types (every HMH record number), or 7-10 digits
+// when he leaves the box (as before), so a half-typed number never makes a patient.
+function consultLook(left=false){
+  if(S.data?.user?.role!=='owner'||!$('#consult-code'))return;
+  const modal=S.modal,typed=$('#consult-mrn').value.trim(),key=typed.replace(/^0+/,'');
+  if(modal?.codes?.[key])return consultCodes();
+  clearTimeout(CodeBox.timer);
+  if(!CodeBox.ok(typed)||!(left?/^\d{7,10}$/.test(typed):/^\d{9}$/.test(typed)))return CodeBox.paint($('#consult-code'),{});
+  CodeBox.paint($('#consult-code'),{checking:true});
+  CodeBox.timer=setTimeout(async()=>{
+    if(S.modal!==modal||$('#consult-mrn').value.trim()!==typed)return;
+    await consultIntake([{mrn:typed,beside:$('#consult-name').value.trim(),make:true}]).catch(()=>{});
+    if(S.modal===modal&&$('#consult-mrn').value.trim()===typed&&!modal.codes?.[key])CodeBox.paint($('#consult-code'),{none:true});   // could not make it: the button tries again
+  },250);
+}
+// Patient code box: any MRN -> its code, or Make code. No console card, nothing sent to Epic.
+function openCodeTool(){
+  dialog('Patient code','Type an MRN. Its code shows at once: historical if it had one, new if not.',`<label for="code-mrn">MRN</label><input id="code-mrn" inputmode="numeric" autocomplete="off" placeholder="Type or paste one"><div id="code-out" class="cx-code solo" aria-live="polite"></div>`,'',true);
+  S.modal={kind:'code'};setTimeout(()=>$('#code-mrn')?.focus(),30);
+}
+function codeToolLook(left=false){
+  const modal=S.modal,m=$('#code-mrn').value.trim(),out=$('#code-out');
+  clearTimeout(CodeBox.timer);
+  if(!CodeBox.ok(m)||!(left?/^\d{7,10}$/.test(m):/^\d{9}$/.test(m)))return CodeBox.paint(out,{});
+  CodeBox.paint(out,{checking:true});
+  CodeBox.timer=setTimeout(async()=>{
+    if(S.modal!==modal||$('#code-mrn').value.trim()!==m)return;
+    let v;try{v=await api('/api/code',{mrn:m,make:true});}catch(e){return CodeBox.paint(out,{error:e.message});}
+    if(S.modal!==modal||$('#code-mrn').value.trim()!==m)return;
+    CodeBox.paint(out,{code:v.code,note:'MRN '+v.mrn+' · '+(v.existed?'historical code':'new code')});if(!v.existed)window.PatientCodes?.refresh();
+  },250);
+}
+async function makeCode(){
+  if(S.modal?.kind==='code'){
+    const modal=S.modal,m=$('#code-mrn').value.trim();
+    const v=await api('/api/code',{mrn:m,make:true});if(S.modal!==modal)return;
+    (S.codeSeen=S.codeSeen||{})[m.replace(/^0+/,'')]={code:v.code,note:'existing code',mrn:v.mrn};
+    CodeBox.paint($('#code-out'),{code:v.code,note:'MRN '+v.mrn+' · '+(v.existed?'historical code':'new code')});window.PatientCodes?.refresh();return;
+  }
+  const typed=$('#consult-mrn').value.trim();if(!CodeBox.ok(typed))throw Error('Type the whole MRN first.');
+  await consultIntake([{mrn:typed,beside:$('#consult-name').value.trim(),make:true}]);
+  if(!S.modal?.codes?.[typed.replace(/^0+/,'')])throw Error('The code could not be made. Run still makes it.');
+}
+// A phone camera picture is far bigger than the reader takes (8 MB, 20 megapixels): it is drawn down to 3000 px on its
+// long side first. The text on a photo of a list is still readable at that size.
+async function fitPicture(file){
+  if(!file)return file;
+  try{
+    const bmp=await createImageBitmap(file),k=Math.min(1,3000/Math.max(bmp.width,bmp.height));
+    if(k===1&&file.size<=6000000&&/^image\/(png|jpeg|webp)$/.test(file.type))return file;
+    const c=document.createElement('canvas');c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
+    const b=await new Promise(ok=>c.toBlob(ok,'image/jpeg',0.9));
+    return b?new File([b],'picture.jpg',{type:'image/jpeg'}):file;
+  }catch{return file;}
+}
+// Who this send is for: each ticked patient from the picture, plus an MRN typed in the box, less anyone this form has
+// already sent.
+function consultTargets(){
+  const bare=v=>String(v||'').trim().replace(/^0+/,''),seen=new Set(S.modal?.sent||[]);
+  return [...[...document.querySelectorAll('[name="consult-pick"]:checked')].map(x=>x.value),$('#consult-mrn').value.trim()].filter(v=>v&&!seen.has(bare(v))&&seen.add(bare(v)));
+}
+// The button says how many requests the tap will send.
+function consultButton(){
+  const b=document.querySelector('[data-action="submit-consult"]');if(!b)return;
+  const n=consultTargets().length,only=$('#lists-only').checked;
+  b.textContent=only?(n>1?`Run ${n} · lists only`:'Run · lists only'):(n>1?`Run ${n} consults`:'Run');
+  b.classList?.toggle('cx-idle',!n);
+}
+// One tap sends it. Several patients are one request each, with the same lists and the same picture. A patient this
+// form has already sent is never sent twice, so after an error the same tap sends only the rest.
+function submitConsult(b){
+  const targets=consultTargets(),typed=$('#consult-mrn').value.trim(),bare=v=>String(v||'').trim().replace(/^0+/,'');
+  const base={kind:'consult',provider_id:$('#consult-provider').value,lists:[...document.querySelectorAll('[name="consult-list"]:checked')].map(x=>x.value),prepare:!$('#lists-only').checked,intake:$('#intake-text').value,attachment:S.attachment};
+  if($('#other-list').value.trim())base.lists.push($('#other-list').value);
+  if(!targets.length){$('#consult-mrn').focus();return modalError(Error(document.querySelector('[name="consult-pick"]')?'Nobody is ticked. Tick each patient to run, or type an MRN.':'No MRN yet. Paste the screenshot, or type the MRN.'));}
+  const requestKey=S.modal.requestKey,fullReview=!!$('#full-review')?.checked,sent=S.modal.sent=S.modal.sent||[],done=[];
+  return busy(async()=>{
+    if(CodeBox.ok(typed)&&!S.modal?.codes?.[bare(typed)])await consultIntake([{mrn:typed,beside:$('#consult-name').value.trim(),make:true}]).catch(()=>{});
+    for(const m of targets){
+      const p={...base,mrn:m,name:m===typed?$('#consult-name').value.trim():((S.data?.patients||[]).find(x=>bare(x.mrn)===bare(m))?.name||'')};
+      try{await api('/api/requests',{key:requestKey+':'+bare(m),payload:p});}
+      catch(e){consultButton();throw Error(targets.length>1?`${done.length} of ${targets.length} sent. MRN ${m} was not: ${e.message} Tap again to send the rest.`:e.message);}
+      sent.push(bare(m));done.push(p);
+    }
+    closeDialog();await load();setView('work');toast(done.length>1?`${done.length} consult requests saved. Follow them here.`:'Request saved. Follow its status here.');
+    if(fullReview)for(const p of done){const r=await window.CaseReview.start(p.mrn,p.name);toast(r.message);}
+  },b);
+}
+async function upload(file){
+  if(!file)return;const status=$('#upload-status');
+  if(!/^image\/(png|jpeg|webp)$/.test(file.type)){try{file=await asPng(file);}catch{throw Error('That picture type can’t be read here. Copy a screenshot and paste again.');}}
+  if(file.size>8000000)throw Error('That picture is over 8 MB. Crop it and paste again.');
+  status.textContent='Reading the picture on this Mac…';
+  const raw=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(file);});
+  let value;try{value=await api('/api/extract',{image:raw});}catch(e){status.textContent='';throw e;}
+  S.attachment=value.attachment;$('#intake-text').value=value.text;
+  // One number that is surely an MRN fills the box. Several are each listed with the words beside them, ticked, one
+  // request each; he unticks anyone who should not be done (Neil 2026-12-07, 2026-12-09). A doubtful number is always
+  // listed, unticked, never put in the box.
+  const mrn=$('#consult-mrn'),name=$('#consult-name'),bare=v=>String(v||'').trim().replace(/^0+/,''),onConsole=v=>(S.data?.patients||[]).find(p=>bare(p.mrn)===bare(v));
+  // what an earlier picture put in the boxes goes when a new one is read; what he typed stays
+  if(S.autofill){if(S.autofill.mrn&&mrn.value===S.autofill.mrn)mrn.value='';if(S.autofill.name&&name.value===S.autofill.name)name.value='';}
+  const found=consultMrns(value.text),sure=f=>!f.doubt||!!onConsole(f.mrn),listed=found.length>1||(found.length===1&&!sure(found[0]));
+  const match=found.length===1&&!listed?found[0].mrn:'',unsure=found.filter(f=>!sure(f)).length;if(match)mrn.value=match;
+  $('#consult-picks').innerHTML=listed?consultPicks(found,onConsole):'';
+  if(S.modal)S.modal.found=found;
+  // an MRN the console already knows brings its name with it: that is the check that the right number was read
+  const known=bare(mrn.value)&&onConsole(mrn.value),filled=known&&!name.value.trim()?known.name:'';
+  if(filled)name.value=filled;
+  S.autofill={mrn:match,name:filled};
+  status.textContent=match?(known?'Picture read. MRN found: this patient is already on the console.':'Picture read. MRN found: check it below.'):listed?`Picture read. ${found.length-unsure} ${found.length-unsure===1?'patient':'patients'} found and ticked. Untick anyone who should not be done.${unsure?` ${unsure} ${unsure===1?'number is':'numbers are'} left unticked: not sure ${unsure===1?'it is an MRN':'they are MRNs'}.`:''}`:mrn.value.trim()?'Picture saved. No MRN was found in it; the one typed below is used.':'Picture saved, but no MRN was found in it. Type the MRN.';
+  if(!mrn.value.trim()&&!listed)mrn.focus();
+  consultButton();
+  // codes and console cards now, not at Run; not waited for, so the list is on the screen at once
+  consultIntake(found.map(f=>({mrn:f.mrn,beside:f.beside,make:sure(f)}))).catch(()=>{});
+}
+// A phone offers no Paste on a picture unless the page asks for the clipboard itself, on a tap. The read() is the
+// first thing that happens here, before any wait, so the browser still counts it as part of that tap.
+async function pasteScreenshot(){
+  const say=m=>{$('#upload-status').textContent=m;};
+  if(!navigator.clipboard||!navigator.clipboard.read)return say('This browser can’t read the clipboard. Tap “or choose a picture”.');
+  let items;
+  try{items=await navigator.clipboard.read();}
+  catch{return say('Nothing was pasted. Tap Paste again, then tap “Paste” when the phone offers it.');}
+  for(const item of items){
+    const type=['image/png','image/jpeg','image/webp'].find(t=>item.types.includes(t))||item.types.find(t=>t.startsWith('image/'));
+    if(type)return upload(new File([await item.getType(type)],'pasted',{type}));
+  }
+  say('There is no picture on the clipboard. Copy the screenshot first, then tap Paste.');
+}
 
 document.addEventListener('submit',e=>{if(e.target.id==='unlock-form'){e.preventDefault();S.token=$('#access-key').value.trim();sessionStorage.setItem('autonote_token',S.token);load();}});
 document.addEventListener('toggle',e=>{
@@ -168,7 +398,7 @@ document.addEventListener('toggle',e=>{
   syncCardControls();
 },true);
 document.addEventListener('keydown',e=>{if(e.target.closest('.patient-tabs')&&['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();const tabs=['notes','labs','handoff'],index=tabs.indexOf(S.modal.tab),tab=tabs[e.key==='Home'?0:e.key==='End'?2:(index+(e.key==='ArrowRight'?1:2))%3];NoteSheet.setTab(tab);$('#patient-'+tab+'-tab').focus();}});
-document.addEventListener('input',e=>{if(e.target.id==='board-search')RunBoard.search(e.target.value);if(e.target.id==='patient-search'){S.query=e.target.value;$('#patient-results').innerHTML=patientRows();}if(e.target.closest('#note-edit-fields'))NoteSheet.sync();});
+document.addEventListener('input',e=>{if(e.target.id==='consult-mrn'){consultLook();consultButton();}if(e.target.id==='code-mrn')codeToolLook();if(e.target.id==='board-search')RunBoard.search(e.target.value);if(e.target.id==='patient-search'){S.query=e.target.value;$('#patient-results').innerHTML=patientRows();}if(e.target.closest('#note-edit-fields'))NoteSheet.sync();});
 document.addEventListener('change',e=>{
   if(e.target.matches('[data-location-filter],[data-building-filter]')){
     if(e.target.matches('[data-building-filter]')){S.building=e.target.value;S.location='all';localStorage.setItem('autonote_building',S.building);}
@@ -181,8 +411,13 @@ document.addEventListener('change',e=>{
   if(e.target.id==='list-filter'){S.list=e.target.value;localStorage.setItem('autonote_list',S.list);render();}
   if(e.target.id==='action-provider'){const p=S.data.providers.find(p=>p.id===e.target.value);$('#action-list').innerHTML=p.lists.map(l=>`<option>${esc(l)}</option>`).join('');}
   if(e.target.id==='consult-provider')$('#consult-lists').innerHTML=consultLists(e.target.value);
+  if(e.target.id==='lists-only'||e.target.id==='consult-mrn'||e.target.name==='consult-pick')consultButton();
   if(e.target.id==='note-provider'){if(unsavedNote()&&!confirm('Switch provider and discard your unsaved edit?')){e.target.value=S.modal.owner;return;}openPatient(S.modal.patientId,e.target.value);}
-  if(e.target.id==='screenshot-file')busy(()=>upload(e.target.files[0]));
+  if(e.target.id==='screenshot-file'||e.target.id==='screenshot-camera')busy(async()=>upload(await fitPicture(e.target.files[0])));
+  // a number he ticks or types gets its code and card then
+  if(e.target.id==='consult-mrn')consultLook(true);
+  if(e.target.id==='code-mrn')codeToolLook(true);
+  if(e.target.name==='consult-pick'&&e.target.checked&&!S.modal?.codes?.[String(e.target.value).replace(/^0+/,'')]){const f=(S.modal?.found||[]).find(f=>f.mrn===e.target.value);consultIntake([{mrn:e.target.value,beside:f?.beside||'',make:true}]).catch(()=>{});}
 });
 document.addEventListener('paste',e=>{if(S.modal?.kind!=='consult')return;const image=[...(e.clipboardData?.items||[])].find(x=>x.type.startsWith('image/'));if(image){e.preventDefault();busy(()=>upload(image.getAsFile()));}});
 document.addEventListener('dragover',e=>{if(e.target.closest('#dropzone')){e.preventDefault();$('#dropzone').classList.add('drag');}});
@@ -231,7 +466,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-action]');
   if(a==='handoff-pdf')return busy(()=>Handoff.download(),b);
   if(a==='handoff-refresh')return busy(()=>load(),b);
   if(a==='lock'||a==='unlock-again'){closeDialog();S.token='';S.data=null;sessionStorage.removeItem('autonote_token');return renderUnlock();}
-  if(a==='intake-tab'){document.querySelectorAll('[data-action="intake-tab"]').forEach(x=>x.classList.toggle('active',x===b));$('#intake-screenshot').classList.toggle('hidden',b.dataset.tab!=='screenshot');$('#intake-notification').classList.toggle('hidden',b.dataset.tab!=='notification');if(b.dataset.tab==='mrn')$('#consult-mrn').focus();return;}
+  if(a==='paste-screenshot')return busy(()=>pasteScreenshot(),b);
   if(a==='pick-notification')return fillNotification(b.dataset.id);
   if(a==='note-mode')return NoteSheet.setMode(b.dataset.id);
   if(a==='patient-tab')return NoteSheet.setTab(b.dataset.id);
@@ -239,13 +474,10 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-action]');
   if(a==='review-all'){
     const ids=patientReviewIds($('#main'));if(!ids.length)return toast('Expand a patient to review their captured findings.');dialog('Mark these findings reviewed?',`${ids.length} captured findings · ${S.scope==='all'?'all providers':esc(scopeLabel())}`,`<p class="detail-summary">This reviews the current captured findings for the expanded patients, including older results under Lab trends. A newly discovered result, new specimen, or amended report will still surface.</p><p class="small muted">This does not mark the clinical issues resolved or acknowledge results for another user.</p>`,`<button class="btn" data-action="close">Cancel</button><button class="btn primary" data-action="confirm-review">${icon('check')} Mark reviewed</button>`,true);S.modal={kind:'review',ids};return;
   }
-  if(a==='submit-consult'){
-    const payload={kind:'consult',provider_id:$('#consult-provider').value,mrn:$('#consult-mrn').value.trim(),name:$('#consult-name').value.trim(),lists:[...document.querySelectorAll('[name="consult-list"]:checked')].map(x=>x.value),prepare:$('#prepare-consult').checked,intake:$('#intake-text').value,identity_confirmed:$('#confirm-identity').checked,attachment:S.attachment};
-    if($('#other-list').value.trim())payload.lists.push($('#other-list').value);
-    if(!payload.mrn||!payload.identity_confirmed)return modalError(Error('Enter the MRN and confirm the intended patient.'));
-    const requestKey=S.modal.requestKey,fullReview=!!$('#full-review')?.checked;
-    dialog('Confirm consult request',`${esc(payload.name||'Patient')} · MRN ${esc(payload.mrn)}`,`<div class="card"><h3>${esc(shortProvider(payload.provider_id))}</h3><p class="small muted">Add to ${payload.lists.map(esc).join(' · ')}</p></div><div class="notice ${payload.prepare?'':'info'}">${payload.prepare?'You are explicitly requesting consult note preparation after verified list additions.':'Add to lists only. No consult note will be prepared.'}</div>${fullReview?'<div class="notice info">Full review: the whole chart is read on the next case-review run, then daily updates appear on this patient’s card.</div>':''}<p class="small muted">Enabled routes start after you submit. Each list addition and any requested consult note must be verified in Epic.</p>`,`<button class="btn" data-action="close">Cancel</button><button class="btn primary" data-action="confirm-request">Save request</button>`,true);S.modal={kind:'confirm',payload,requestKey,fullReview};return;
-  }
+  if(a==='submit-consult')return submitConsult(b);
+  if(a==='consult-mode')return consultMode(b.dataset.only==='1');
+  if(a==='make-code')return busy(()=>makeCode(),b);
+  if(a==='code-tool')return openCodeTool();
 
   busy(async()=>{
     if(a==='review-patient'){const ids=patientReviewIds(b.closest('.result-group'));if(!ids.length)return toast('Expand a patient to review their captured findings.');await api('/api/review',{ids});await load();refreshOpenLabs();toast(`Patient reviewed. New or changed findings will bring them back.`);}

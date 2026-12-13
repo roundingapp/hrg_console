@@ -2,6 +2,17 @@
 // Data tab (chartdb, Step 4): size/growth, backups + integrity, warnings, quarantine, dual-write
 // status + streak, weekly stray scan, link / vocab / unresolved queues. Read from /api/data,
 // which calls the chartdb library read-only — the console never opens the SQLite files itself.
+// Backups tile: green only when the newest backup is fresh, intact AND its restore test is on record as passed.
+// Until 2026-12-06 nothing recorded the test, so the tile read "—" and stayed green the night the test failed.
+// bk.restore_test = "<when, to the minute> True|False" (console/chartdb_data.py); bk.latest_at = when that backup was made.
+function backupTileState(bk){
+  const rt=String(bk.restore_test||''),latest=String(bk.latest_at||'');
+  const tested=!!rt&&!!latest&&rt.slice(0,16)>=latest.slice(0,16);
+  if(!tested)return {good:false,label:'no restore test on record'};
+  if(!rt.endsWith(' True'))return {good:false,label:'restore test failed'};
+  if(bk.latest_integrity!=='ok')return {good:false,label:'integrity '+(bk.latest_integrity||'unknown')};
+  return {good:!!bk.fresh,label:bk.fresh?'fresh':'stale'};
+}
 const DataView=(()=>{
   let cache=null,loading=false,error='';
   const mb=b=>b==null?'—':(b/1e6>=1000?(b/1e9).toFixed(2)+' GB':(b/1e6).toFixed(1)+' MB');
@@ -28,8 +39,9 @@ const DataView=(()=>{
     const streakOk=(dc.streak||0)>=(dc.need||7);
     return h+`<div class="data-grid">`+
       card('Size & growth',`measured ${when(m.measured_at)}`,kv([['patients.sqlite3',mb(m.db_bytes)],['raw.sqlite3',mb(m.raw_bytes)],['WAL',mb(m.wal_bytes)],['quarantine images',mb(m.images_bytes)],['rows',Object.entries(d.tables||{}).filter(([k,v])=>v).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([k,v])=>`${esc(k)} ${v.toLocaleString()}`).join(' · ')]]),m.growth_warning?badge(false,'growth warning'):badge(true,'growth normal'))+
-      card('Backups',`${bk.daily_count??0} daily · ${bk.monthly_count??0} monthly · 22:30 nightly`,kv([['latest',when(bk.latest_at)],['integrity',esc(bk.latest_integrity||'—')],['restore test',bk.restore_test?esc(bk.restore_test):'—'],['path',`<code>${esc(bk.latest_path||'—')}</code>`]]),badge(bk.latest_integrity==='ok'&&bk.fresh,bk.fresh?'fresh':'stale'))+
+      card('Backups',`${bk.daily_count??0} daily · ${bk.monthly_count??0} monthly · 22:30 nightly`,kv([['latest',when(bk.latest_at)],['integrity',esc(bk.latest_integrity||'—')],['restore test',bk.restore_test?esc(bk.restore_test):'—'],['path',`<code>${esc(bk.latest_path||'—')}</code>`]]),badge(backupTileState(bk).good,backupTileState(bk).label))+
       card('Dual-write check',`${dc.day||'—'} · legacy files replayed against the DB at 23:00`,kv([['mismatches',`<strong>${dc.mismatches??'—'}</strong>`],['streak',`${dc.streak??0} / ${dc.need??7} clean days${dc.all_hooked===false?' · not every writer hooked yet':''}`],['hooked',(d.hooks||[]).map(h=>`<span class="badge ${h.hooked?'teal':'neutral'}">${esc(h.name)}</span>`).join(' ')],['parked (name-only) today',dc.unresolved_today??'—'],['dual errors today',dc.dual_errors??'—']]),badge(dc.clean===true,dc.clean===true?'clean':dc.clean===false?'mismatches':'no run yet'))+
+      card('Run-status check',`stored patient status vs the run\u2019s own files · shadow`,table(['day','patients','match','differ','missing','checked'],(d.status_shadow||[]).map(r=>[esc(r.day),r.patients,r.match,r.differ,r.missing+r.extra,when(r.checked_at)])),badge((d.status_shadow||[]).length>0&&(d.status_shadow||[]).every(r=>r.clean),(d.status_shadow||[]).length?((d.status_shadow||[]).every(r=>r.clean)?'clean':'differences'):'no check yet'))+
       card('Completeness warnings',`last ${(d.warnings||[]).length} from recent runs`,table(['run','patient','type','warning'],(d.warnings||[]).slice(0,12).map(w=>[esc(w.run_id),esc(w.mrn||''),esc(w.data_type||''),esc(w.text||'')])))+
       card('Image quarantine',`${d.images?.quarantined??0} awaiting parse confirmation · ${d.images?.confirmed??0} confirmed · ${d.images?.failed??0} failed`,table(['run','count'],(d.images?.by_run||[]).slice(0,8).map(r=>[esc(r.run_id),r.n])))+
       card('Stray scan',`weekly, Sunday 08:00 · report only · last ${when(sc.scanned_at)}`,kv([['stray files outside the data dir',`<strong>${sc.stray_files??'—'}</strong> (${sc.stray_hits??0} hits)`],['legacy (retire at Step 6)',`${sc.legacy_files??'—'} files`],['top locations',table(['directory','files','hits'],(sc.top||[]).slice(0,8).map(r=>[`<code>${esc(r.dir)}</code>`,r.files,r.hits]))]]),badge((sc.stray_files||0)===0,(sc.stray_files||0)===0?'clean':'strays found'))+
