@@ -420,7 +420,9 @@ function shotDoubt(value,found){
   const two=v=>letters(String(v).split(/[\s,]+/).filter(Boolean).slice(0,2).join(' '));
   if(two(consultName(value.check,one))!==two(pictured))return 'the second read of the picture did not give the same name';
   const known=(S.data?.patients||[]).find(p=>bare(p.mrn)===bare(one));
-  if(known&&letters(String(known.name).split(/[\s,]+/)[0])!==letters(pictured.split(/[\s,]+/)[0]))return 'the console has this MRN under another name';
+  // the console keeps "LAST, FIRST"; a picture may say "First Last" (2 of the 12 did): the console's surname must be one of the pictured words
+  const surname=known?letters(String(known.name).split(/[\s,]+/)[0]):'';
+  if(known&&(!surname||!pictured.split(/[\s,]+/).map(letters).includes(surname)))return 'the console has this MRN under another name';
   if($('#consult-mrn').value.trim()!==one||!$('#consult-name').value.trim())return 'the form does not hold what the picture said';
   const targets=consultTargets();
   if(targets.length!==1||targets[0]!==one)return 'the form holds more than this one patient';
