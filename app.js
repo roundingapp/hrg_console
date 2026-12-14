@@ -20,6 +20,9 @@ const S={token:sessionStorage.getItem('autonote_token')||'',
 try{S.expandedPatients=new Set(JSON.parse(sessionStorage.getItem('autonote_expanded_patients')||'[]'));}catch{S.expandedPatients=new Set();}
 const initial=new URLSearchParams(location.hash.slice(1));
 if(initial.has('token')){S.token=initial.get('token');sessionStorage.setItem('autonote_token',S.token);history.replaceState(null,'','#review');}
+// #shot=<picture id>: the iPhone shortcut sent a screenshot and opened the console (2026-12-14). The id leaves the
+// address at once, so a reload or a restored tab never opens the same picture again.
+if(/^[0-9a-f]{24}$/.test(initial.get('shot')||'')){S.shot=initial.get('shot');history.replaceState(null,'','#review');}
 const AUTOPLAN_URL=location.port==='8899'?'http://127.0.0.1:8896/':'/autonote/autoplan/';
 if(location.hash.slice(1)==='autoplan')location.replace(AUTOPLAN_URL);
 if(['today','review','patients','work','digest','data'].includes(location.hash.slice(1)))S.view=location.hash.slice(1)==='today'?'review':location.hash.slice(1);
@@ -353,6 +356,12 @@ async function upload(file){
   status.textContent='Reading the picture on this Mac…';
   const raw=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(file);});
   let value;try{value=await api('/api/extract',{image:raw});}catch(e){status.textContent='';throw e;}
+  pictureRead(value);
+}
+// What a read picture puts on the form: the same for a pasted, taken or chosen picture and for one the iPhone
+// shortcut sent (openShot). Gives back the numbers it found.
+function pictureRead(value){
+  const status=$('#upload-status');
   S.attachment=value.attachment;$('#intake-text').value=value.text;
   // One number that is surely an MRN fills the box. Several are each listed with the words beside them, ticked, one
   // request each; he unticks anyone who should not be done (Neil 2026-12-07, 2026-12-09). A doubtful number is always
@@ -365,7 +374,8 @@ async function upload(file){
   $('#consult-picks').innerHTML=listed?consultPicks(found,onConsole):'';
   if(S.modal)S.modal.found=found;
   // an MRN the console already knows brings its name with it: that is the check that the right number was read
-  const known=bare(mrn.value)&&onConsole(mrn.value),filled=known&&!name.value.trim()?known.name:'';
+  // (2026-12-14) one MRN the console does not know yet: the name is read off the picture, beside that MRN
+  const known=bare(mrn.value)&&onConsole(mrn.value),filled=name.value.trim()?'':known?known.name:match?consultName(value.text,match):'';
   if(filled)name.value=filled;
   S.autofill={mrn:match,name:filled};
   status.textContent=match?(known?'Picture read. MRN found: this patient is already on the console.':'Picture read. MRN found: check it below.'):listed?`Picture read. ${found.length-unsure} ${found.length-unsure===1?'patient':'patients'} found and ticked. Untick anyone who should not be done.${unsure?` ${unsure} ${unsure===1?'number is':'numbers are'} left unticked: not sure ${unsure===1?'it is an MRN':'they are MRNs'}.`:''}`:mrn.value.trim()?'Picture saved. No MRN was found in it; the one typed below is used.':'Picture saved, but no MRN was found in it. Type the MRN.';
@@ -373,6 +383,73 @@ async function upload(file){
   consultButton();
   // codes and console cards now, not at Run; not waited for, so the list is on the screen at once
   consultIntake(found.map(f=>({mrn:f.mrn,beside:f.beside,make:sure(f)}))).catch(()=>{});
+  return found;
+}
+// The patient's name for the one MRN a picture holds. Measured on the 12 pictures stored by 2026-12-14: the name is
+// in front of the MRN on its own line, or on the nearest line above that holds no digits (the line between is sex,
+// age and birth date). Taken only when that line reads as a name: letters only, two words or more, no provider or
+// screen word. Three of the 12 gave the unit or the birth-date line as the words beside the MRN; one gave the
+// attending's name, which follows the MRN on its line. Anything else is no name, never a guess.
+function consultName(text,mrn){
+  const lines=String(text||'').split('\n'),i=lines.findIndex(l=>l.includes(mrn));if(i<0||!mrn)return '';
+  const not=/\b(md|np|rn|dr|phd|code|consult|consults|order|orders|chat|message|nephrology|patient|patients|room|bed|unit|isolation|allergies|inpatient|male|female|new|attending|reason|today|yesterday|list|search|name)\b/i;
+  const ok=v=>{v=v.replace(/\s+/g,' ').trim();return v.length<=60&&/^[A-Za-z][A-Za-z .,'’"“”-]*$/.test(v)&&!not.test(v)&&(v.match(/[A-Za-z]{2,}/g)||[]).length>=2?v:'';};
+  const front=ok(lines[i].slice(0,lines[i].indexOf(mrn)).replace(/\bMRN\b[\s:#.]*/gi,' '));
+  if(front)return front;
+  for(let j=i-1;j>=Math.max(0,i-3);j--){const l=lines[j].trim();if(!l||/\d/.test(l))continue;return ok(l);}
+  return '';
+}
+// The shortcut's picture only: why Run is NOT pressed for him ('' = press it). Run goes unasked only when the
+// picture leaves no question who it is. Measured on the same 12 pictures: two photos of a list put the first
+// patient's MRN in the box and passed over the other patients' numbers, so any other 7-10 digit number on the
+// picture stops it. The Mac read the picture twice, at two sizes (console/shot.py): both reads must give the same
+// one MRN and the same name. An MRN the console already knows must carry the surname the picture shows.
+function shotDoubt(value,found){
+  const bare=v=>String(v||'').trim().replace(/^0+/,''),letters=v=>String(v||'').toLowerCase().replace(/[^a-z]/g,'');
+  const numbers=t=>[...new Set([...String(t||'').matchAll(/(?:^|[^\d\/.\-])(\d{7,10})(?![\d\/\-]|\.\d)/g)].map(m=>bare(m[1])))];
+  if(!found.length)return 'no MRN was read';
+  const one=found.length===1&&!found[0].doubt?found[0].mrn:'';
+  if(!one)return 'more than one number could be an MRN';
+  if(!/^\d{9}$/.test(one))return 'the MRN is not 9 digits';
+  if(numbers(value.text).some(n=>n!==bare(one)))return 'another number on the picture could be an MRN';
+  const again=consultMrns(value.check);
+  if(again.length!==1||again[0].doubt||again[0].mrn!==one||numbers(value.check).some(n=>n!==bare(one)))return 'the second read of the picture did not give the same MRN';
+  const pictured=consultName(value.text,one);
+  if(!pictured)return 'the name was not read';
+  // surname and first name: on 1 of the 12 the second read lost only a last initial at the picture's edge
+  const two=v=>letters(String(v).split(/[\s,]+/).filter(Boolean).slice(0,2).join(' '));
+  if(two(consultName(value.check,one))!==two(pictured))return 'the second read of the picture did not give the same name';
+  const known=(S.data?.patients||[]).find(p=>bare(p.mrn)===bare(one));
+  if(known&&letters(String(known.name).split(/[\s,]+/)[0])!==letters(pictured.split(/[\s,]+/)[0]))return 'the console has this MRN under another name';
+  if($('#consult-mrn').value.trim()!==one||!$('#consult-name').value.trim())return 'the form does not hold what the picture said';
+  const targets=consultTargets();
+  if(targets.length!==1||targets[0]!==one)return 'the form holds more than this one patient';
+  return '';
+}
+// The link the shortcut opens: New consult, filled from the picture it sent. The request key is the picture's own
+// id, so the same picture can never make two requests for a patient.
+async function openShot(id){
+  if(S.modal&&!closeDialog())return;
+  openConsult();const modal=S.modal,status=$('#upload-status');modal.requestKey='shot-'+id;
+  let value,found;
+  await busy(async()=>{status.textContent='Reading the screenshot…';try{value=await api('/api/extracted',{attachment:id});}catch(e){status.textContent='';throw e;}found=pictureRead(value);});
+  if(!value||!found||S.modal!==modal||!value.auto)return;
+  const why=shotDoubt(value,found);
+  if(why){status.textContent+=` Not run for you: ${why}. Check it, then tap Run.`;return;}
+  shotCountdown(modal,found[0].mrn);
+}
+// Three seconds with the MRN and the name in view, then the same Run he would tap. Any touch or key stops it.
+function shotCountdown(modal,mrn,left=3){
+  const status=$('#upload-status'),overlay=$('#overlay'),who=`${$('#consult-name').value.trim()} · MRN ${mrn}`,kinds=['pointerdown','keydown','input'];
+  let timer;
+  const end=()=>{clearTimeout(timer);kinds.forEach(k=>overlay.removeEventListener(k,stop,true));status.classList?.remove('go');};
+  const stop=()=>{end();if(S.modal===modal)status.textContent=`${who}. Stopped. Check it, then tap Run.`;};
+  const tick=()=>{
+    if(S.modal!==modal)return end();
+    if(left<1){end();status.textContent=`${who}. Sending…`;const t=consultTargets();if(t.length!==1||t[0]!==mrn){status.textContent=`${who}. Not run for you: the form changed. Tap Run.`;return;}return Promise.resolve(submitConsult(document.querySelector('[data-action="submit-consult"]'))).then(()=>{if(S.modal===modal)status.textContent=`${who}. Not sent. Tap Run to try again.`;});}
+    status.textContent=`${who}. Read twice, same both times. Running in ${left}… touch the screen to stop.`;left--;timer=setTimeout(tick,1000);
+  };
+  kinds.forEach(k=>overlay.addEventListener(k,stop,true));status.classList?.add('go');tick();
 }
 // A phone offers no Paste on a picture unless the page asks for the clipboard itself, on a tap. The read() is the
 // first thing that happens here, before any wait, so the browser still counts it as part of that tap.
@@ -494,9 +571,10 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-action]');
     if(a==='cancel-note-change'){try{await NoteSheet.cancel();}catch(e){await NoteSheet.refresh();throw e;}}
   },b);
 });
-window.addEventListener('hashchange',()=>{const v=location.hash.slice(1);if(v==='autoplan')return location.assign(AUTOPLAN_URL);if(['today','review','patients','work'].includes(v)){S.view=v==='today'?'review':v;render();}});
+const shotLink=()=>{if(S.shot&&S.data&&!window.Hosted){const id=S.shot;S.shot='';openShot(id);}};
+window.addEventListener('hashchange',()=>{const v=location.hash.slice(1),shot=/^shot=([0-9a-f]{24})$/.exec(v);if(shot){history.replaceState(null,'','#'+S.view);S.shot=shot[1];return shotLink();}if(v==='autoplan')return location.assign(AUTOPLAN_URL);if(['today','review','patients','work'].includes(v)){S.view=v==='today'?'review':v;render();}});
 setInterval(()=>{if(!S.data||S.busy||document.visibilityState!=='visible')return;if(NoteSheet.waiting())return busy(()=>NoteSheet.refresh());if(Handoff.waiting())return Handoff.poll().catch(()=>{});if(!S.modal&&!document.querySelector('.patient-card[open] .lab-history[open],.patient-card[open] .lab-expanded:not([hidden])')&&document.activeElement?.tagName!=='INPUT')load(true);},10000);
-load();
+load().then(shotLink);
 
 function hasSubjective(note){return note?.state==='pended'&&note.editable===true&&note.ownership_verified===true&&note.fields?.length===18;}
 function directEditor(note){
