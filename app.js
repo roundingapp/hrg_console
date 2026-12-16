@@ -241,7 +241,7 @@ const CodeBox={
   ok(v){return /^\d{5,12}$/.test(String(v||'').trim())&&/[1-9]/.test(v);},
   paint(el,st){
     if(!el)return;
-    const html=st.code?`<button type="button" class="patient-code cx-codechip big" data-code="${esc(st.code)}" title="Tap to copy patient code">${esc(st.code)}</button><span class="cx-codenote">${esc(st.note||'')}</span>`
+    const html=st.code?`<button type="button" class="patient-code cx-codechip big" data-code="${esc(st.code)}" title="Tap to copy patient code">${esc(st.code)}</button><span class="cx-codenote">${esc(st.note||'')}</span>${st.open?`<button type="button" class="btn soft compact" data-action="code-open" data-id="${esc(st.open)}">Open patient</button>`:''}`
       :st.checking?'<span class="cx-codenote">Checking…</span>'
       :st.none?`<button type="button" class="btn soft compact" data-action="make-code">${icon('plus')} Make code</button><span class="cx-codenote">No code yet</span>`
       :st.error?`<span class="cx-codenote bad">${esc(st.error)}</span>`:'';
@@ -278,19 +278,36 @@ function consultLook(left=false){
 }
 // Patient code box: any MRN -> its code, or Make code. No console card, nothing sent to Epic.
 function openCodeTool(){
-  dialog('Patient code','Type an MRN. Its code shows at once: historical if it had one, new if not.',`<label for="code-mrn">MRN</label><input id="code-mrn" inputmode="numeric" autocomplete="off" placeholder="Type or paste one"><div id="code-out" class="cx-code solo" aria-live="polite"></div>`,'',true);
+  dialog('Patient code','Type an MRN or a patient code. An MRN shows its code (a new one if it had none); a code shows whose it is.',`<label for="code-mrn">MRN or code</label><input id="code-mrn" inputmode="numeric" autocomplete="off" placeholder="MRN, or code like #48213"><div id="code-out" class="cx-code solo" aria-live="polite"></div>`,'',true);
   S.modal={kind:'code'};setTimeout(()=>$('#code-mrn')?.focus(),30);
+}
+// Who an MRN is, from the patients on the console (name + the card to open). Not on the console = MRN only.
+function codeToolWho(mrn){
+  const key=String(mrn||'').replace(/^0+/,''),p=(S.data?.patients||[]).find(x=>String(x.mrn||'').replace(/^0+/,'')===key);
+  return {text:(p?.name?p.name+' · ':'')+'MRN '+mrn,open:p?.id||''};
 }
 function codeToolLook(left=false){
   const modal=S.modal,m=$('#code-mrn').value.trim(),out=$('#code-out');
   clearTimeout(CodeBox.timer);
+  // A patient code (Neil 2026-12-16: "enter either MRN or code"): # or @ in front, or 5-6 bare digits (an MRN is longer).
+  const cm=/^([#@])?(\d{5,7})$/.exec(m.replace(/\s/g,''));
+  if(cm&&(cm[1]||cm[2].length<=6)){
+    CodeBox.paint(out,{checking:true});
+    CodeBox.timer=setTimeout(async()=>{
+      if(S.modal!==modal||$('#code-mrn').value.trim()!==m)return;
+      let v;try{v=await api('/api/code',{code:cm[2]});}catch(e){return CodeBox.paint(out,{error:e.message});}
+      if(S.modal!==modal||$('#code-mrn').value.trim()!==m)return;
+      const who=codeToolWho(v.mrn);CodeBox.paint(out,{code:v.code,note:who.text,open:who.open});
+    },cm[1]||left?250:900);
+    return;
+  }
   if(!CodeBox.ok(m)||!(left?/^\d{7,10}$/.test(m):/^\d{9}$/.test(m)))return CodeBox.paint(out,{});
   CodeBox.paint(out,{checking:true});
   CodeBox.timer=setTimeout(async()=>{
     if(S.modal!==modal||$('#code-mrn').value.trim()!==m)return;
     let v;try{v=await api('/api/code',{mrn:m,make:true});}catch(e){return CodeBox.paint(out,{error:e.message});}
     if(S.modal!==modal||$('#code-mrn').value.trim()!==m)return;
-    CodeBox.paint(out,{code:v.code,note:'MRN '+v.mrn+' · '+(v.existed?'historical code':'new code')});if(!v.existed)window.PatientCodes?.refresh();
+    const who=codeToolWho(v.mrn);CodeBox.paint(out,{code:v.code,note:who.text+' · '+(v.existed?'historical code':'new code'),open:who.open});if(!v.existed)window.PatientCodes?.refresh();
   },250);
 }
 async function makeCode(){
@@ -557,6 +574,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-action]');
   if(a==='consult-mode')return consultMode(b.dataset.only==='1');
   if(a==='make-code')return busy(()=>makeCode(),b);
   if(a==='code-tool')return openCodeTool();
+  if(a==='code-open'){const id=b.dataset.id;closeDialog(true);return openPatient(id);}
 
   busy(async()=>{
     if(a==='review-patient'){const ids=patientReviewIds(b.closest('.result-group'));if(!ids.length)return toast('Expand a patient to review their captured findings.');await api('/api/review',{ids});await load();refreshOpenLabs();toast(`Patient reviewed. New or changed findings will bring them back.`);}
