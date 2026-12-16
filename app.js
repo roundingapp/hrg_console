@@ -70,7 +70,7 @@ function render(quiet=false){
   if(quiet&&Handoff.signoutVisible()){void Handoff.checkSignout();return;}
   document.title='AutoNote · '+({today:'Today',review:'Morning run',patients:'Patients',work:'Requests',autoplan:'AutoPlan',digest:'Digest',data:'Data'}[S.view]);
   const body={today:today,review:reviewPage,patients:patientsPage,work:workPage,autoplan:autoplanPage,digest:()=>DigestView.page(),data:()=>DataView.page()}[S.view]();
-  $('#app').innerHTML=`<div class="shell"><aside class="sidebar">${brand()}<div class="eyebrow">Your workspace</div>${nav()}<button class="btn primary sidebar-consult" data-action="consult">${icon('plus')} New consult</button>${S.data.user.role==='owner'?`<button class="btn soft sidebar-code" data-action="code-tool"># Patient code</button>`:''}<div class="sidebar-footer"><div class="person"><span class="avatar">NS</span><div><strong class="small">${esc(S.data.user.name)}</strong><p class="small muted">Private workspace</p></div></div><button class="btn link small" data-action="settings">${icon('settings')} Console settings</button></div></aside><div class="workspace"><header class="topbar">${brand()}<div class="top-actions">${S.data.user.role==='owner'?'<button class="icon-button code-tool-btn" data-action="code-tool" aria-label="Patient code">#</button>':''}<button class="icon-button" data-action="settings" aria-label="Console settings">${icon('settings')}</button><button class="btn primary" data-action="consult">${icon('plus')} New consult</button></div></header><main id="main">${S.error?`<div class="notice inline-error" role="alert">${esc(S.error)} <button class="btn link" data-action="reload">Retry</button></div>`:''}${body}</main></div></div>`;
+  $('#app').innerHTML=`<div class="shell"><aside class="sidebar">${brand()}<div class="eyebrow">Your workspace</div>${nav()}<button class="btn primary sidebar-consult" data-action="consult">${icon('plus')} New consult</button>${S.data.user.role==='owner'?`<button class="btn soft sidebar-code" data-action="code-tool"># Patient code</button><button class="btn soft sidebar-code" data-action="rewalk-tool">${icon('refresh')} Update lists</button>`:''}<div class="sidebar-footer"><div class="person"><span class="avatar">NS</span><div><strong class="small">${esc(S.data.user.name)}</strong><p class="small muted">Private workspace</p></div></div><button class="btn link small" data-action="settings">${icon('settings')} Console settings</button></div></aside><div class="workspace"><header class="topbar">${brand()}<div class="top-actions">${S.data.user.role==='owner'?'<button class="icon-button code-tool-btn" data-action="code-tool" aria-label="Patient code">#</button>':''}<button class="icon-button" data-action="settings" aria-label="Console settings">${icon('settings')}</button><button class="btn primary" data-action="consult">${icon('plus')} New consult</button></div></header><main id="main">${S.error?`<div class="notice inline-error" role="alert">${esc(S.error)} <button class="btn link" data-action="reload">Retry</button></div>`:''}${body}</main></div></div>`;
   bottomNav(nav(true));
   syncCardControls();
   Handoff.loadSignout();
@@ -277,6 +277,23 @@ function consultLook(left=false){
     await consultIntake([{mrn:typed,beside:$('#consult-name').value.trim(),make:true}]).catch(()=>{});
     if(S.modal===modal&&$('#consult-mrn').value.trim()===typed&&!modal.codes?.[key])CodeBox.paint($('#consult-code'),{none:true});   // could not make it: the button tries again
   },250);
+}
+// "Update lists" (Neil 2026-12-16): one tap asks AutoNote to re-walk his list and every provider list on one phone,
+// pend what is now on his list, and delete (on the Air) today's pended notes that are no longer on it.
+function rewalkBody(s){
+  const open=s.open,when=s.asked?`Asked ${esc(s.asked)}${s.closed?' · finished '+esc(s.closed):''}`:'';
+  return `<div class="cx-card"><div class="cx-card-name">${esc(open?'Working on it':s.state==='idle'?'Ready':s.state==='done'?'Done':s.state==='failed'?'Did not finish':'Ready')}</div><div class="cx-card-tag">${esc(s.note||'')}${when?'<br>'+when:''}</div>${open?'':`<button type="button" class="btn primary cx-card-open" data-action="rewalk-go">Update lists now</button>`}</div>`;
+}
+async function openRewalkTool(){
+  dialog('Update lists','One phone leaves the run, re-reads your list and every provider list, pends notes for patients now on your list, and deletes today’s pended notes for patients no longer on it. Nothing is signed.','<div id="rewalk-out" class="cx-code solo" aria-live="polite"><span class="cx-codenote">Checking…</span></div>','',true);
+  const modal=S.modal={kind:'rewalk'};
+  let s;try{s=await api('/api/rewalk',{});}catch(e){s={state:'failed',note:e.message};}
+  if(S.modal===modal&&$('#rewalk-out'))$('#rewalk-out').innerHTML=rewalkBody(s);
+}
+async function rewalkGo(){
+  const modal=S.modal,s=await api('/api/rewalk',{go:true});
+  if(S.modal===modal&&$('#rewalk-out'))$('#rewalk-out').innerHTML=rewalkBody(s);
+  toast(s.already?'Already asked — still working':'Asked AutoNote to update the lists');
 }
 // Patient code box: any MRN -> its code, or Make code. No console card, nothing sent to Epic.
 function openCodeTool(){
@@ -576,6 +593,8 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-action]');
   if(a==='consult-mode')return consultMode(b.dataset.only==='1');
   if(a==='make-code')return busy(()=>makeCode(),b);
   if(a==='code-tool')return openCodeTool();
+  if(a==='rewalk-tool')return openRewalkTool();
+  if(a==='rewalk-go')return busy(()=>rewalkGo(),b);
   if(a==='code-open'){const id=b.dataset.id;closeDialog(true);return openPatient(id);}
 
   busy(async()=>{
