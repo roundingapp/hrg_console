@@ -40,6 +40,8 @@ summary.rb-unit .ico{width:12px;height:12px;transition:transform .15s;transform:
 .rb-dev{margin-left:auto;font-size:12.1px;color:var(--muted);background:var(--bg);border-radius:4px;padding:0 5px;white-space:nowrap}
 .rb-tier{font-size:12.1px;font-weight:700;border-radius:4px;padding:0 4px;line-height:15px}
 .rb-tier.t1{background:var(--red-light);color:var(--red)}.rb-tier.t2{background:var(--amber-light);color:var(--amber)}.rb-tier.t3{background:var(--bg);color:var(--muted)}
+.rb-tier.tmed{background:#ede7f6;color:#5e35b1}
+.rb-med{display:flex;flex-wrap:wrap;gap:3px 6px;margin-top:3px}.rb-med-item{font-size:12.1px;line-height:16px;padding:0 5px;border-radius:4px;background:#ede7f6;color:#4527a0}
 .rb-flag{font-size:12.1px;font-weight:700;color:var(--red);font-family:ui-monospace,Menlo,monospace}
 .rb-status{font-size:12.1px;font-weight:650;border-radius:4px;padding:0 5px;line-height:15px;white-space:nowrap}
 .rb-queued{background:var(--bg);color:var(--muted)}

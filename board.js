@@ -121,9 +121,14 @@ const RunBoard=(()=>{
   const reviewed=id=>!!(shades[id]&&prefs().shade);
   // …among the patients the OTHER filters (status, building, search) show — so
   // the pill and the list's "To review" can never disagree.
-  const tierLeft=(b,t)=>b.patients.filter(p=>matches(p,true)&&LabView.priority(resultsFor(p.patient_id)).tier===t&&!reviewed(p.patient_id)).length;
+  // Med tier (Dr. Sutaria, 2026-12-15): its own tier, from the server's
+  // med-list-vs-labs flags (console/medflags.py). F.tier==='med' selects it.
+  const MED='med',medFlags=p=>p.med_flags||[];
+  const flagged=p=>LabView.priority(resultsFor(p.patient_id)).tier>0||medFlags(p).length>0;
+  const inTier=(p,t)=>t===MED?medFlags(p).length>0:LabView.priority(resultsFor(p.patient_id)).tier===t;
+  const tierLeft=(b,t)=>b.patients.filter(p=>matches(p,true)&&inTier(p,t)&&!reviewed(p.patient_id)).length;
   // Tier dropdown options read 'Tier 1 · 4' (4 = not yet reviewed).
-  const syncTierLeft=b=>{document.querySelectorAll('[data-tier-left]').forEach(el=>{el.textContent='Tier '+el.dataset.tierLeft+' · '+tierLeft(b,Number(el.dataset.tierLeft));});
+  const syncTierLeft=b=>{document.querySelectorAll('[data-tier-left]').forEach(el=>{const t=el.dataset.tierLeft;el.textContent=t===MED?'Med · '+tierLeft(b,MED):'Tier '+t+' · '+tierLeft(b,Number(t));});
     const vc=viewCounts(b),t=document.getElementById('rb-n-todo'),d=document.getElementById('rb-n-done');if(t)t.textContent=vc.todo;if(d)d.textContent=vc.done;};
 
   // Three short lines: BMP fishbone, CBC, then Mg / Phos / Ca stacked.
@@ -189,7 +194,7 @@ const RunBoard=(()=>{
   // Imaging reports that put this patient in their tier — on the card face
   // when the card is listed under the Imaging trigger.
   function imagingFace(p){
-    const tier=F.tier||LabView.priority(resultsFor(p.patient_id)).tier;
+    const tier=(F.tier!==MED&&F.tier)||LabView.priority(resultsFor(p.patient_id)).tier;
     const rows=resultsFor(p.patient_id).filter(r=>r.kind!=='lab'&&r.tier===tier&&!r.reviewed_at);
     return rows.map(r=>`<div class="rb-img"><strong>${esc(r.label)}</strong> ${esc(String(r.report||'No report text').replace(/\s+/g,' ').trim())}</div>`).join('');
   }
@@ -198,9 +203,10 @@ const RunBoard=(()=>{
     const results=resultsFor(p.patient_id),rank=LabView.priority(results),key='board:'+p.patient_id;
     const fish=fishbone(results);
     const status=`<span class="rb-status rb-${p.status}" title="${esc(p.label+(p.stage?' · '+p.stage:'')+(p.since?' · '+date(p.since):''))}">${esc(p.status==='in_progress'&&p.stage?p.stage:p.status==='failed'?'Failed':p.status==='retry'?'Retry':p.label||statusText[p.status])}</span>`;
-    const tier=rank.tier?`<span class="rb-tier t${rank.tier}">${rank.critical?'!':''}T${rank.tier}</span>`:'';
+    const tier=(rank.tier?`<span class="rb-tier t${rank.tier}">${rank.critical?'!':''}T${rank.tier}</span>`:'')+(medFlags(p).length?'<span class="rb-tier tmed">Med</span>':'');
+    const medFace=medFlags(p).length?`<div class="rb-med">${medFlags(p).map(f=>`<span class="rb-med-item" data-med-flag="${esc(f.key)}">${esc(f.text)}</span>`).join('')}</div>`:'';
     const noLabs=['queued','in_progress','held'].includes(p.status)?'labs pending':'no lab results today';
-    return `<details class="rb-card patient-card tier${rank.tier}" data-patient-id="${esc(p.patient_id)}" data-card-key="${esc(key)}"${shadeAttr(p.patient_id)} ${S.expandedPatients.has(key)?'open':''}><summary><div class="rb-line">${p.mrn?`<button type="button" class="rb-name rb-name-copy" data-action="copy-mrn" data-mrn="${esc(p.mrn)}" aria-label="Copy MRN ${esc(p.mrn)}" title="Tap to copy MRN"><strong>${esc(p.name)}</strong></button>`:`<strong class="rb-name">${esc(p.name)}</strong>`}${p.mrn?`<button type="button" class="patient-mrn" data-action="copy-mrn" data-mrn="${esc(p.mrn)}" aria-label="Copy MRN ${esc(p.mrn)}" title="Tap to copy MRN"><span class="mrn-value">${esc(p.mrn)}</span>${icon('copy')}</button>`:''}${tier}${p.flags.map(f=>`<span class="rb-flag" title="Wildcard left in the pended note">${esc(f)}</span>`).join('')}<span class="rb-dev">${esc(p.device_label||'—')}</span><span class="rb-stcol">${status}${(p.providers||[]).length?`<span class="rb-prov" title="Provider list">${esc(p.providers.join(', '))}</span>`:''}</span></div><div class="rb-where"><span class="rb-bed">${esc([bldg(p),p.bed||'—'].filter(Boolean).join(' '))}${p.away?' · in '+esc(p.away):''}</span>${p.attending?`<span class="rb-att" title="Hospitalist: ${esc(p.attending)}">${esc(attending(p.attending))}</span>`:''}</div>${fish||`<div class="rb-nolabs">${noLabs}</div>`}${imagingFace(p)}</summary><div class="rb-body"><div class="rb-meta"><span>${esc(p.label)}${p.since?' · '+esc(date(p.since)):''}${p.planned&&p.planned!==p.device?' · planned '+esc(p.planned):''}</span>${S.data?.user?.role==='partner'?'':`<button class="btn link small" data-action="patient" data-id="${esc(p.patient_id)}"${p.pended_ap?.text?' data-owner="sutaria" title="Open the pended note"':''}>${icon('note')} Notes</button>`}${window.CaseReview?.button(p)||''}<button class="btn link small rb-unreview" data-action="board-unreview" data-id="${esc(p.patient_id)}">Mark unreviewed</button></div>${p.why?`<p class="rb-why small muted">Why: ${esc(p.why)}</p>`:''}${stack(p)}</div></details>`;
+    return `<details class="rb-card patient-card tier${rank.tier}" data-patient-id="${esc(p.patient_id)}" data-card-key="${esc(key)}"${shadeAttr(p.patient_id)} ${S.expandedPatients.has(key)?'open':''}><summary><div class="rb-line">${p.mrn?`<button type="button" class="rb-name rb-name-copy" data-action="copy-mrn" data-mrn="${esc(p.mrn)}" aria-label="Copy MRN ${esc(p.mrn)}" title="Tap to copy MRN"><strong>${esc(p.name)}</strong></button>`:`<strong class="rb-name">${esc(p.name)}</strong>`}${p.mrn?`<button type="button" class="patient-mrn" data-action="copy-mrn" data-mrn="${esc(p.mrn)}" aria-label="Copy MRN ${esc(p.mrn)}" title="Tap to copy MRN"><span class="mrn-value">${esc(p.mrn)}</span>${icon('copy')}</button>`:''}${tier}${p.flags.map(f=>`<span class="rb-flag" title="Wildcard left in the pended note">${esc(f)}</span>`).join('')}<span class="rb-dev">${esc(p.device_label||'—')}</span><span class="rb-stcol">${status}${(p.providers||[]).length?`<span class="rb-prov" title="Provider list">${esc(p.providers.join(', '))}</span>`:''}</span></div><div class="rb-where"><span class="rb-bed">${esc([bldg(p),p.bed||'—'].filter(Boolean).join(' '))}${p.away?' · in '+esc(p.away):''}</span>${p.attending?`<span class="rb-att" title="Hospitalist: ${esc(p.attending)}">${esc(attending(p.attending))}</span>`:''}</div>${fish||`<div class="rb-nolabs">${noLabs}</div>`}${medFace}${imagingFace(p)}</summary><div class="rb-body"><div class="rb-meta"><span>${esc(p.label)}${p.since?' · '+esc(date(p.since)):''}${p.planned&&p.planned!==p.device?' · planned '+esc(p.planned):''}</span>${S.data?.user?.role==='partner'?'':`<button class="btn link small" data-action="patient" data-id="${esc(p.patient_id)}"${p.pended_ap?.text?' data-owner="sutaria" title="Open the pended note"':''}>${icon('note')} Notes</button>`}${window.CaseReview?.button(p)||''}<button class="btn link small rb-unreview" data-action="board-unreview" data-id="${esc(p.patient_id)}">Mark unreviewed</button></div>${p.why?`<p class="rb-why small muted">Why: ${esc(p.why)}</p>`:''}${stack(p)}</div></details>`;
   }
 
   function statusOk(p){
@@ -209,7 +215,7 @@ const RunBoard=(()=>{
   }
   function matches(p,anyTier){
     const rank=LabView.priority(resultsFor(p.patient_id));
-    if(!anyTier&&F.tier&&rank.tier!==F.tier)return false;
+    if(!anyTier&&F.tier&&!inTier(p,F.tier))return false;
     if(!statusOk(p))return false;
     if(F.building!=='all'&&building(p)!==F.building)return false;
     if(!providerOk(p))return false;
@@ -236,7 +242,7 @@ const RunBoard=(()=>{
     if(F.view==='list')return fullList(b);
     // To review = ONLY patients with an unreviewed flag (tier 1-3). Unflagged
     // patients live in Full list only (Dr. Sutaria, 2026-10-31).
-    const shown=b.patients.filter(p=>matches(p)&&LabView.priority(resultsFor(p.patient_id)).tier>0);
+    const shown=b.patients.filter(p=>matches(p)&&flagged(p));
     if(!shown.length)return empty('No flagged patients','Nobody matching these filters has an unreviewed flag. Full list shows everyone.','search');
     if(!prefs().shade)return grouped(shown,'');
     // Two separate tabs: To review / Reviewed. A card shaded while on To
@@ -250,14 +256,14 @@ const RunBoard=(()=>{
     return {done,todo:shown.filter(p=>!done.includes(p))};
   }
   function viewCounts(b){
-    const shown=b.patients.filter(p=>matches(p)&&LabView.priority(resultsFor(p.patient_id)).tier>0);
+    const shown=b.patients.filter(p=>matches(p)&&flagged(p));
     return {todo:shown.filter(p=>!reviewed(p.patient_id)).length,done:shown.filter(p=>reviewed(p.patient_id)).length};
   }
   // Cards grouped per the tier's rule. `prefix` keeps a unit collapsed in
   // "Reviewed" independent of the same unit in "To review".
   function grouped(shown,prefix){
     const P=prefs(),rule=P.rules[F.tier]||P.rules[0],t=p=>String(p.since||''),pos=new Map(shown.map((p,i)=>[p,i]));
-    const trigger=p=>{const tier=F.tier||LabView.priority(resultsFor(p.patient_id)).tier;if(!tier)return 'No lab trigger';
+    const trigger=p=>{if(F.tier===MED)return 'Med';const tier=LabView.priority(resultsFor(p.patient_id)).tier;if(!tier)return medFlags(p).length?'Med':'No lab trigger';
       const keys=new Set(resultsFor(p.patient_id).filter(r=>r.tier===tier&&!r.reviewed_at).map(r=>r.kind==='lab'?r.key:'imaging'));
       const hit=P.triggers.find(k=>keys.has(k));return hit?TRIGGER_NAMES[hit]:'Other';};
     const keyOf={unit,trigger,status:p=>statusText[p.status]||p.status,device:p=>p.device_label||'No device',none:()=>''}[rule.group];
@@ -326,14 +332,14 @@ const RunBoard=(()=>{
     return RunView.strip()+`<div class="rb-head"><div><h1>${esc(b.list)}</h1><p class="small muted">${b.live?'<span class="rb-live"></span>Live · ':''}${b.passes.length} pass${b.passes.length===1?'':'es'} · started ${esc(date(b.started_at))}${esc(asOf(b))} · updated ${esc(age(S.data.updated_at))}${pastDay?' · <strong>past day, read-only</strong>':stale()?' · <strong>latest run, not today</strong>':''}</p>${daySel()}</div>${lists().length>1?`<div class="rb-lists">${lists().map(x=>pill('board-list',x.slug,esc(x.list)+(x.live?' ●':''),x.slug===b.slug)).join('')}</div>`:''}</div>
       <div class="rb-counts"><button type="button" class="rb-count${F.status==='all'?' on':''}" data-action="board-count" data-id="all" title="Show everyone"><strong>${b.total}</strong> patients</button>${count('processed','processed')}${count('pended','pended','ok')}${count('cardonly','labs only')}${count('consult','consult','warn')}${count('held','waiting for labs','warn')}${count('in_progress','in progress','run')}${count('retry','retry','warn')}${count('skipped','skipped')}${n('failed')+n('interrupted')?`<button type="button" class="rb-count bad${F.status==='attention'?' on':''}" data-action="board-count" data-id="attention" title="Show these patients"><strong>${n('failed')+n('interrupted')}</strong> failed</button>`:''}</div>
       <div class="rb-filters"><label class="rb-search">${icon('search')}<input id="board-search" type="search" placeholder="Name, MRN, bed, device, hospitalist" value="${esc(F.query)}" autocomplete="off" aria-label="Search the run"></label>
-      <div class="rb-row rb-selects"><span class="rb-views">${(()=>{const vc=viewCounts(b),sh=prefs().shade;return pill('board-view','review',`To review · <span id="rb-n-todo">${vc.todo}</span>`,F.view==='review'||(!sh&&F.view==='done'))+(sh?pill('board-view','done',`Reviewed · <span id="rb-n-done">${vc.done}</span>`,F.view==='done'):'');})()}${pill('board-view','list','Full list',F.view==='list')}</span>${sel('board-tier','Tier',[['0','All tiers'],...tiers.map(([t,k])=>[String(t),'Tier '+t+' · '+k])],String(F.tier||0),true)}${sel('board-building','Building',[['all','All buildings'],...buildings.map(x=>[x,x])],F.building)}${providerSel(b,sel)}${cardControls()}${S.data?.user?.role==='partner'?'':'<button class="btn link small" data-action="settings">Sort settings</button>'}</div></div>
+      <div class="rb-row rb-selects"><span class="rb-views">${(()=>{const vc=viewCounts(b),sh=prefs().shade;return pill('board-view','review',`To review · <span id="rb-n-todo">${vc.todo}</span>`,F.view==='review'||(!sh&&F.view==='done'))+(sh?pill('board-view','done',`Reviewed · <span id="rb-n-done">${vc.done}</span>`,F.view==='done'):'');})()}${pill('board-view','list','Full list',F.view==='list')}</span>${sel('board-tier','Tier',[['0','All tiers'],...tiers.map(([t,k])=>[String(t),'Tier '+t+' · '+k]),[MED,'Med · '+tierLeft(b,MED)]],String(F.tier||0),true)}${sel('board-building','Building',[['all','All buildings'],...buildings.map(x=>[x,x])],F.building)}${providerSel(b,sel)}${cardControls()}${S.data?.user?.role==='partner'?'':'<button class="btn link small" data-action="settings">Sort settings</button>'}</div></div>
       <div id="board-results" class="rb-list">${results()}</div>`;
   }
 
   function action(a,b){
     if(a==='board-day'){pickDay(b.dataset.id);return true;}
     if(a==='board-list')F.list=b.dataset.id;
-    else if(a==='board-tier')F.tier=Number(b.dataset.id);
+    else if(a==='board-tier')F.tier=b.dataset.id===MED?MED:Number(b.dataset.id);
     else if(a==='board-view'){F.view=['list','done'].includes(b.dataset.id)?b.dataset.id:'review';held.clear();}
     else if(a==='board-status')F.status=b.dataset.id;
     else if(a==='board-count'){const id=b.dataset.id;F.status=(F.status===id||id==='all')?'all':id;if(F.status!=='all'){F.view='list';F.tier=0;F.building='all';F.provider='all';F.query='';}held.clear();}
