@@ -100,6 +100,17 @@ html,body{overscroll-behavior-y:none}#pull-refresh{position:fixed;left:50%;trans
 button.patient-code.cx-codechip.big{font-size:21px;padding:6px 12px;border-radius:9px}
 .cx-code.solo button.patient-code.cx-codechip.big{font-size:30px;padding:10px 16px}
 .cx-code .btn.compact{min-height:44px}
+.cx-code.solo{align-items:stretch}
+.cx-card{display:flex;flex-direction:column;gap:12px;padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.cx-card-name{font-size:18px;font-weight:700;line-height:1.25;overflow-wrap:anywhere}
+.cx-card-tag{font-size:13px;color:var(--muted);margin-top:-6px}
+.cx-card-ids{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cx-tile,button.patient-code.cx-tile{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:60px;margin:0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font-family:inherit;text-align:left;cursor:copy;white-space:nowrap}
+.cx-tile small{font-size:11.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.cx-tile strong{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.2}
+button.patient-code.cx-tile.code{background:var(--teal-light);border-color:transparent}button.patient-code.cx-tile.code strong{color:var(--teal)}
+.cx-card-open{width:100%;min-height:46px;justify-content:center}
+@media(max-width:380px){.cx-card-ids{grid-template-columns:1fr}}
 .cx-picks{display:flex;flex-direction:column;gap:8px}
 .dialog .cx-pick{display:flex;align-items:flex-start;gap:12px;margin:0;padding:13px 14px;background:white;border:1px solid var(--line);border-radius:14px;font-weight:450;cursor:pointer}
 .cx-pick input{accent-color:var(--teal);width:22px;height:22px;flex-shrink:0;margin:1px 0 0}

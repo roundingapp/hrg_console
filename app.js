@@ -241,7 +241,9 @@ const CodeBox={
   ok(v){return /^\d{5,12}$/.test(String(v||'').trim())&&/[1-9]/.test(v);},
   paint(el,st){
     if(!el)return;
-    const html=st.code?`<button type="button" class="patient-code cx-codechip big" data-code="${esc(st.code)}" title="Tap to copy patient code">${esc(st.code)}</button><span class="cx-codenote">${esc(st.note||'')}</span>${st.open?`<button type="button" class="btn soft compact" data-action="code-open" data-id="${esc(st.open)}">Open patient</button>`:''}`
+    // Patient code box: one card — who, then code and MRN as two equal tap-to-copy tiles, then Open (Neil 2026-12-16: "ugly, fix it. make MRN tappable copy").
+    const html=st.code&&st.card?`<div class="cx-card">${st.name?`<div class="cx-card-name">${esc(st.name)}</div>`:''}${st.tag?`<div class="cx-card-tag">${esc(st.tag)}</div>`:''}<div class="cx-card-ids"><button type="button" class="patient-code cx-tile code" data-code="${esc(st.code)}" title="Tap to copy patient code"><small>Code</small><strong>${esc(st.code)}</strong></button><button type="button" class="cx-tile" data-action="copy-mrn" data-mrn="${esc(st.mrn)}" aria-label="Copy MRN ${esc(st.mrn)}" title="Tap to copy MRN"><small>MRN</small><strong class="mrn-value">${esc(st.mrn)}</strong></button></div>${st.open?`<button type="button" class="btn primary cx-card-open" data-action="code-open" data-id="${esc(st.open)}">Open patient</button>`:`<div class="cx-card-tag">Not on the console today</div>`}</div>`
+      :st.code?`<button type="button" class="patient-code cx-codechip big" data-code="${esc(st.code)}" title="Tap to copy patient code">${esc(st.code)}</button><span class="cx-codenote">${esc(st.note||'')}</span>${st.open?`<button type="button" class="btn soft compact" data-action="code-open" data-id="${esc(st.open)}">Open patient</button>`:''}`
       :st.checking?'<span class="cx-codenote">Checking…</span>'
       :st.none?`<button type="button" class="btn soft compact" data-action="make-code">${icon('plus')} Make code</button><span class="cx-codenote">No code yet</span>`
       :st.error?`<span class="cx-codenote bad">${esc(st.error)}</span>`:'';
@@ -284,7 +286,7 @@ function openCodeTool(){
 // Who an MRN is, from the patients on the console (name + the card to open). Not on the console = MRN only.
 function codeToolWho(mrn){
   const key=String(mrn||'').replace(/^0+/,''),p=(S.data?.patients||[]).find(x=>String(x.mrn||'').replace(/^0+/,'')===key);
-  return {text:(p?.name?p.name+' · ':'')+'MRN '+mrn,open:p?.id||''};
+  return {card:true,name:p?.name||'',mrn,open:p?.id||''};
 }
 function codeToolLook(left=false){
   const modal=S.modal,m=$('#code-mrn').value.trim(),out=$('#code-out');
@@ -297,7 +299,7 @@ function codeToolLook(left=false){
       if(S.modal!==modal||$('#code-mrn').value.trim()!==m)return;
       let v;try{v=await api('/api/code',{code:cm[2]});}catch(e){return CodeBox.paint(out,{error:e.message});}
       if(S.modal!==modal||$('#code-mrn').value.trim()!==m)return;
-      const who=codeToolWho(v.mrn);CodeBox.paint(out,{code:v.code,note:who.text,open:who.open});
+      CodeBox.paint(out,{code:v.code,...codeToolWho(v.mrn)});
     },cm[1]||left?250:900);
     return;
   }
@@ -307,7 +309,7 @@ function codeToolLook(left=false){
     if(S.modal!==modal||$('#code-mrn').value.trim()!==m)return;
     let v;try{v=await api('/api/code',{mrn:m,make:true});}catch(e){return CodeBox.paint(out,{error:e.message});}
     if(S.modal!==modal||$('#code-mrn').value.trim()!==m)return;
-    const who=codeToolWho(v.mrn);CodeBox.paint(out,{code:v.code,note:who.text+' · '+(v.existed?'historical code':'new code'),open:who.open});if(!v.existed)window.PatientCodes?.refresh();
+    CodeBox.paint(out,{code:v.code,...codeToolWho(v.mrn),tag:v.existed?'':'New code made just now'});if(!v.existed)window.PatientCodes?.refresh();
   },250);
 }
 async function makeCode(){
@@ -315,7 +317,7 @@ async function makeCode(){
     const modal=S.modal,m=$('#code-mrn').value.trim();
     const v=await api('/api/code',{mrn:m,make:true});if(S.modal!==modal)return;
     (S.codeSeen=S.codeSeen||{})[m.replace(/^0+/,'')]={code:v.code,note:'existing code',mrn:v.mrn};
-    CodeBox.paint($('#code-out'),{code:v.code,note:'MRN '+v.mrn+' · '+(v.existed?'historical code':'new code')});window.PatientCodes?.refresh();return;
+    CodeBox.paint($('#code-out'),{code:v.code,...codeToolWho(v.mrn),tag:v.existed?'':'New code made just now'});window.PatientCodes?.refresh();return;
   }
   const typed=$('#consult-mrn').value.trim();if(!CodeBox.ok(typed))throw Error('Type the whole MRN first.');
   await consultIntake([{mrn:typed,beside:$('#consult-name').value.trim(),make:true}]);
