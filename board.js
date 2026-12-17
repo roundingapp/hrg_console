@@ -14,9 +14,9 @@ const RunBoard=(()=>{
   // One clock (2026-12-13): "today" is the server's Central-time day, never the newest run's day.
   // Before today's run has started the page says so; the latest run stays one tap away (showLatest).
   let showLatest=false;
-  // Header layers (2026-12-17, "very confusing to use in practice"): the run line, the quiet counts and
-  // the tier / building / sort controls are one tap down. Open or closed is kept across the poll's redraw.
-  let runOpen=false,moreOpen=false,filtersOpen=false;
+  // Header layers (2026-12-17, "very confusing to use in practice"): the run line and the tier / building / sort
+  // controls are one tap down. Open or closed is kept across the poll's redraw.
+  let runOpen=false,filtersOpen=false;
   const todayKey=()=>String(S.data?.board?.today||'').replace(/-/g,'');
   const stale=()=>!!liveDay()&&!!todayKey()&&liveDay()!==todayKey();
   const lists=()=>(past?past.lists:(stale()&&!showLatest)?[]:S.data?.board?.lists)||[];
@@ -345,11 +345,11 @@ const RunBoard=(()=>{
     const mine=F.provider==='all'?null:b.patients.filter(providerOk);
     const c=mine?mine.reduce((m,p)=>(m[p.status]=(m[p.status]||0)+1,m),{processed:mine.filter(isProcessed).length}):(b.counts||{}),n=k=>k==='attention'?(c.failed||0)+(c.interrupted||0):c[k]||0;
     const total=mine?mine.length:b.total;
-    // Line 3: only what needs a look, and only when it is not zero. Everything else is under "All counts".
-    const ATT=[['attention','failed','bad'],['retry','retry','warn'],['needsnote','needs note','warn'],['consult','consult','warn'],['held','waiting for labs','warn'],['in_progress','in progress','run'],['skipped','skipped','']];
-    const REST=[['processed','processed',''],['pended','pended','ok'],['signed','signed','ok'],['cardonly','labs only',''],['queued','queued','']];
+    // Every state is on the counts row again (Neil 12/17, same day: "let's put the other states back here too").
+    // Failed and needs note show only when there is one, as failed always did.
+    const STATES=[['processed','processed',''],['pended','pended','ok'],['cardonly','labs only',''],['consult','consult','warn'],['held','waiting for labs','warn'],['in_progress','in progress','run'],['retry','retry','warn'],['skipped','skipped',''],['needsnote','needs note','warn'],['attention','failed','bad']];
     const count=([k,l,cls])=>`<button type="button" class="rb-count ${cls}${F.status===k?' on':''}" data-action="board-count" data-id="${k}" title="Show these patients"><strong>${n(k)}</strong> ${l}</button>`;
-    const att=ATT.filter(([k])=>moreOpen||n(k)||F.status===k),rest=REST.filter(([k])=>moreOpen||F.status===k);
+    const states=STATES.filter(([k])=>!['needsnote','attention'].includes(k)||n(k)||F.status===k);
     const buildings=[...new Set(b.patients.map(building))].sort();
     if(F.tier>MAX_TIER)F.tier=0;const tiers=[1,2].map(t=>[t,tierLeft(b,t)]);
     if(F.building!=='all'&&!buildings.includes(F.building))buildings.push(F.building);
@@ -364,7 +364,7 @@ const RunBoard=(()=>{
     return RunView.strip()+`<div class="rb-head"><div class="rb-title"><h1>${esc(b.list)}</h1><button type="button" class="rb-run" data-action="board-run" aria-expanded="${runOpen}" title="Run details">${b.live?'<span class="rb-live"></span>Live · ':''}updated ${esc(age(S.data.updated_at))}</button></div>${lists().length>1?`<div class="rb-lists">${lists().map(x=>pill('board-list',x.slug,esc(x.list)+(x.live?' ●':''),x.slug===b.slug)).join('')}</div>`:''}</div>
       ${note?`<p class="small rb-note"><strong>${note}</strong></p>`:''}${runOpen?`<p class="small muted rb-rundetail">${b.passes.length} pass${b.passes.length===1?'':'es'} · started ${esc(date(b.started_at))}${esc(asOf(b))}</p>`:''}
       <div class="rb-row rb-selects rb-scope">${daySel()}${providerSel(b,sel)}</div>
-      <div class="rb-counts">${att.length?'':`<span class="rb-quiet"><strong>${n('processed')}</strong> of ${total} processed</span>`}${att.map(count).join('')}${rest.map(count).join('')}<button type="button" class="rb-more" data-action="board-more" aria-expanded="${moreOpen}">${moreOpen?'Fewer counts':'All counts'}</button></div>
+      <div class="rb-counts"><button type="button" class="rb-count${F.status==='all'?' on':''}" data-action="board-count" data-id="all" title="Show everyone"><strong>${total}</strong> patients</button>${states.map(count).join('')}</div>
       <div class="rb-filters"><div class="rb-views rb-tabs">${(()=>{const vc=viewCounts(b),sh=prefs().shade;return pill('board-view','review',`To review · <span id="rb-n-todo">${vc.todo}</span>`,F.view==='review'||(!sh&&F.view==='done'))+(sh?pill('board-view','done',`Reviewed · <span id="rb-n-done">${vc.done}</span>`,F.view==='done'):'');})()}${pill('board-view','list','All · '+allN,F.view==='list')}</div>
       <div class="rb-searchrow"><label class="rb-search">${icon('search')}<input id="board-search" type="search" placeholder="Name, MRN, bed, device, hospitalist" value="${esc(F.query)}" autocomplete="off" aria-label="Search the run"></label><button type="button" class="rb-pill rb-fbtn${active?' on':''}" data-action="board-filters" aria-expanded="${filtersOpen}">Filters${active?' · '+active:''}</button></div>
       ${chips&&!filtersOpen?`<div class="rb-row rb-chips">${chips}</div>`:''}${filtersOpen?`<div class="rb-row rb-selects rb-panel">${sel('board-tier','Tier',[['0','All tiers'],...tiers.map(([t,k])=>[String(t),'Tier '+t+' · '+k]),[MED,'Med · '+tierLeft(b,MED)]],String(F.tier||0),true)}${sel('board-building','Building',[['all','All buildings'],...buildings.map(x=>[x,x])],F.building)}${cardControls()}${S.data?.user?.role==='partner'?'':'<button class="btn link small" data-action="settings">Sort settings</button>'}</div>`:''}</div>
@@ -374,7 +374,6 @@ const RunBoard=(()=>{
   function action(a,b){
     if(a==='board-day'){pickDay(b.dataset.id);return true;}
     if(a==='board-run'){runOpen=!runOpen;render();return true;}
-    if(a==='board-more'){moreOpen=!moreOpen;render();return true;}
     if(a==='board-filters'){filtersOpen=!filtersOpen;render();return true;}
     if(a==='board-list')F.list=b.dataset.id;
     else if(a==='board-tier')F.tier=b.dataset.id===MED?MED:Number(b.dataset.id);

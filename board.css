@@ -132,8 +132,6 @@ button.patient-code{display:inline-block;flex:none;min-height:0;margin:-8px -6px
 .rb-rundetail{margin:0 0 6px}
 .rb-scope{margin-bottom:8px}
 .rb-counts{align-items:center;min-height:26px}
-.rb-quiet strong{color:var(--ink);font-size:15.73px}
-.rb-more{margin-left:auto;background:none;border:0;padding:4px 0;font:inherit;font-size:13.31px;color:var(--teal);cursor:pointer;white-space:nowrap}
 .rb-tabs{display:flex;width:100%;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surface)}
 .rb-tabs .rb-pill{flex:1 1 0;min-width:0;border:0;border-radius:0;padding:10px 4px;font-size:15px;line-height:18px;font-weight:600;text-align:center;overflow:hidden;text-overflow:ellipsis}
 .rb-tabs .rb-pill+.rb-pill{border-left:1px solid var(--line)}
