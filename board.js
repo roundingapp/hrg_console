@@ -73,7 +73,15 @@ const RunBoard=(()=>{
   let shades={};try{shades=JSON.parse(localStorage.getItem(shadeKey)||'{}')||{};}catch{}
   // A level attribute, not an inline style: the console's CSP (style-src 'self')
   // drops style="" attributes in rendered HTML, so the 10 s poll erased the shade.
-  const shadeAttr=id=>shades[id]&&prefs().shade?' data-shade':'';
+  // A shade remembers which flags were on the card when it was tapped. A flag
+  // that arrives later (labs back after "Waiting for labs", a new med flag) is
+  // not covered, so the card loses its shade and returns to "To review"
+  // (Dr. Sutaria, 2026-12-17). A shade saved before this change (value 1)
+  // covers everything, as it did then.
+  const flagSig=id=>{const p=(current()?.patients||[]).find(x=>x.patient_id===id);
+    return [...resultsFor(id).filter(r=>r.tier>0&&!r.reviewed_at).map(r=>'r:'+r.id),...(p?.med_flags||[]).map(f=>'m:'+f.key+':'+f.text)];};
+  const shadeCovers=id=>{const s=shades[id];if(!s)return false;if(!Array.isArray(s))return true;return flagSig(id).every(k=>s.includes(k));};
+  const shadeAttr=id=>shadeCovers(id)&&prefs().shade?' data-shade':'';
   const collapsedKey='autonote_board_collapsed_groups',DONE_KEY='sec:done';
   let collapsed=new Set();try{collapsed=new Set(JSON.parse(localStorage.getItem(collapsedKey)||'[]'));}catch{}
   document.addEventListener('toggle',e=>{
@@ -88,8 +96,8 @@ const RunBoard=(()=>{
   document.addEventListener('click',e=>{
     const sum=e.target.closest('.rb-card>summary');if(!sum||e.target.closest('button,a,input')||!prefs().shade)return;
     const c=sum.parentElement,id=c.dataset.patientId;if(!id)return;
-    if(!shades[id])held.add(id);
-    shades[id]=1;c.setAttribute('data-shade','');
+    if(!shadeCovers(id))held.add(id);
+    shades[id]=flagSig(id);c.setAttribute('data-shade','');
     try{localStorage.setItem(shadeKey,JSON.stringify(shades));}catch{}
     const b=current();if(b)syncTierLeft(b);
   });
@@ -118,7 +126,7 @@ const RunBoard=(()=>{
   document.addEventListener('contextmenu',e=>{if(e.target.closest('.rb-card>summary'))e.preventDefault();},true);
   // Tier pill number = patients in that tier not yet shaded green, so it
   // counts down as cards are reviewed. Shading off ⇒ nobody counts as reviewed.
-  const reviewed=id=>!!(shades[id]&&prefs().shade);
+  const reviewed=id=>!!(shadeCovers(id)&&prefs().shade);
   // …among the patients the OTHER filters (status, building, search) show — so
   // the pill and the list's "To review" can never disagree.
   // Med tier (Dr. Sutaria, 2026-12-15): its own tier, from the server's
