@@ -146,3 +146,8 @@ button.patient-code.cx-tile.code{background:var(--teal-light);border-color:trans
 @media (min-width:701px){.code-tool-btn{display:none}}
 @media (max-width:700px){.sidebar-code{display:none}}
 
+/* Side cutouts (2026-12-17, wide iPhone): the page stays clear of the camera strip on either edge. The sidebar is
+   fixed with no left of its own, so it moves in with the shell. Zero on screens with no cutout. */
+.shell{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+.bottomnav{padding-left:max(10px,env(safe-area-inset-left));padding-right:max(10px,env(safe-area-inset-right))}
+.dialog-body,.dialog-footer,.dialog-head{margin-right:env(safe-area-inset-right);margin-left:env(safe-area-inset-left)}
