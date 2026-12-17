@@ -122,3 +122,26 @@ summary.rb-unit .ico{width:12px;height:12px;transition:transform .15s;transform:
 button.patient-code{display:inline-block;flex:none;min-height:0;margin:-8px -6px -8px -1px;padding:8px 6px;border:0;border-radius:6px;background:none;font-family:inherit;font-size:11.5px;line-height:15px;font-weight:inherit;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;text-align:left;cursor:copy;-webkit-user-select:text;user-select:text}
 /* no copy symbol beside the MRN (Neil 2026-12-07); the tap still copies */
 .patient-mrn .ico{display:none}
+
+/* Header in layers (2026-12-17): where am I · what needs a look · what do I do. The rest is one tap down. */
+.rb-title{display:flex;align-items:baseline;gap:4px 12px;flex-wrap:wrap;min-width:0}
+.rb-run{background:none;border:0;padding:6px 0;margin:-6px 0;font:inherit;font-size:13.31px;color:var(--muted);cursor:pointer;white-space:nowrap}
+.rb-run::after{content:' ›'}
+.rb-run[aria-expanded=true]::after{content:' ⌄'}
+.rb-note{margin:0 0 6px;color:var(--amber)}
+.rb-rundetail{margin:0 0 6px}
+.rb-scope{margin-bottom:8px}
+.rb-counts{align-items:center;min-height:26px}
+.rb-quiet strong{color:var(--ink);font-size:15.73px}
+.rb-more{margin-left:auto;background:none;border:0;padding:4px 0;font:inherit;font-size:13.31px;color:var(--teal);cursor:pointer;white-space:nowrap}
+.rb-tabs{display:flex;width:100%;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surface)}
+.rb-tabs .rb-pill{flex:1 1 0;min-width:0;border:0;border-radius:0;padding:10px 4px;font-size:15px;line-height:18px;font-weight:600;text-align:center;overflow:hidden;text-overflow:ellipsis}
+.rb-tabs .rb-pill+.rb-pill{border-left:1px solid var(--line)}
+.rb-searchrow{display:flex;gap:6px;align-items:center}
+.rb-searchrow .rb-search{flex:1;min-width:0;height:36px}
+.rb-searchrow .rb-search input{height:34px}
+.rb-fbtn{height:36px;padding:0 13px;border-radius:8px;font-size:14.52px;color:var(--ink)}
+.rb-fbtn.on,.rb-fbtn[aria-expanded=true]{border-color:#2f9e6a;font-weight:600}
+.rb-chips{gap:6px}
+.rb-chip{border:1px solid #2f9e6a;background:var(--surface);border-radius:999px;padding:4px 10px;font:inherit;font-size:13.31px;font-weight:600;color:var(--ink);white-space:nowrap;cursor:pointer}
+.rb-panel{padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}

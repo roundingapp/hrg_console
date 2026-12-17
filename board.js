@@ -14,6 +14,9 @@ const RunBoard=(()=>{
   // One clock (2026-12-13): "today" is the server's Central-time day, never the newest run's day.
   // Before today's run has started the page says so; the latest run stays one tap away (showLatest).
   let showLatest=false;
+  // Header layers (2026-12-17, "very confusing to use in practice"): the run line, the quiet counts and
+  // the tier / building / sort controls are one tap down. Open or closed is kept across the poll's redraw.
+  let runOpen=false,moreOpen=false,filtersOpen=false;
   const todayKey=()=>String(S.data?.board?.today||'').replace(/-/g,'');
   const stale=()=>!!liveDay()&&!!todayKey()&&liveDay()!==todayKey();
   const lists=()=>(past?past.lists:(stale()&&!showLatest)?[]:S.data?.board?.lists)||[];
@@ -235,9 +238,12 @@ const RunBoard=(()=>{
   // Full list (rounding view): the SAME cards as To review (same taps, shade,
   // long press), just every patient by unit then bed — no reviewed split.
   // Only the building and search filters apply.
-  function fullList(b){
+  function listShown(b){
     const q=F.query.trim().toLowerCase();
-    const shown=b.patients.filter(p=>statusOk(p)&&(F.building==='all'||building(p)===F.building)&&providerOk(p)&&(!q||[p.name,p.mrn,p.bed,p.unit,p.away,p.attending].join(' ').toLowerCase().includes(q)));
+    return b.patients.filter(p=>statusOk(p)&&(F.building==='all'||building(p)===F.building)&&providerOk(p)&&(!q||[p.name,p.mrn,p.bed,p.unit,p.away,p.attending].join(' ').toLowerCase().includes(q)));
+  }
+  function fullList(b){
+    const shown=listShown(b);
     if(!shown.length)return empty('No patients match','Clear the status or building filter, or the search.','search');
     const groups=new Map();
     for(const p of shown){const k=unit(p);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(p);}
@@ -252,13 +258,16 @@ const RunBoard=(()=>{
     // To review = ONLY patients with an unreviewed flag (tier 1-3). Unflagged
     // patients live in Full list only (Dr. Sutaria, 2026-10-31).
     const shown=b.patients.filter(p=>matches(p)&&flagged(p));
-    if(!shown.length)return empty('No flagged patients','Nobody matching these filters has an unreviewed flag. Full list shows everyone.','search');
+    if(!shown.length)return empty('No flagged patients','Nobody matching these filters has a lab or medication flag. All shows everyone.','search');
     if(!prefs().shade)return grouped(shown,'');
     // Two separate tabs: To review / Reviewed. A card shaded while on To
     // review is held there until the tab changes.
     const {todo,done}=split(shown);
     if(F.view==='done')return done.length?grouped(done,'done:'):empty('Nothing reviewed yet','Tap a card on To review to mark it reviewed. Long press brings it back.','check');
-    return todo.length?grouped(todo,''):'<div class="rb-allreviewed">All reviewed</div>';
+    if(todo.length)return grouped(todo,'');
+    // To review + Reviewed = flagged patients only; the rest are under All (88 patients, 36 flagged, read as a wrong count).
+    const rest=F.tier?0:listShown(b).length-shown.length;
+    return `<div class="rb-allreviewed">All ${done.length} flagged patient${done.length===1?'':'s'} reviewed.${rest>0?` ${rest} more ${rest===1?'has':'have'} no flags: see All.`:''}</div>`;
   }
   function split(shown){
     const done=shown.filter(p=>reviewed(p.patient_id)&&!held.has(p.patient_id));
@@ -334,21 +343,39 @@ const RunBoard=(()=>{
     if(!b){const lr=stale()&&!pastDay?liveDay():'';return RunView.strip()+`<div class="rb-row rb-selects">${daySel()}</div>`+head('Morning run','No morning run today yet. The board fills in as soon as a run publishes its list.')+empty('No run to show',lr?'Today\u2019s run has not started. The latest run is from '+new Date(dayIso(lr)+'T12:00:00').toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'})+'.':'Start a morning run; every patient appears here before the first note.','clock')+(lr?`<p class="rb-row"><button type="button" class="btn" data-action="board-day" data-id="${lr}">Show latest run</button></p>`:'');}
     // With a provider picked, the counts are that provider's patients and each count filters within them (Neil 2026-12-16).
     const mine=F.provider==='all'?null:b.patients.filter(providerOk);
-    const c=mine?mine.reduce((m,p)=>(m[p.status]=(m[p.status]||0)+1,m),{processed:mine.filter(isProcessed).length}):(b.counts||{}),n=k=>c[k]||0,count=(k,l,cls='',f=k)=>`<button type="button" class="rb-count ${cls}${F.status===f?' on':''}" data-action="board-count" data-id="${f}" title="Show these patients"><strong>${n(k)}</strong> ${l}</button>`;
+    const c=mine?mine.reduce((m,p)=>(m[p.status]=(m[p.status]||0)+1,m),{processed:mine.filter(isProcessed).length}):(b.counts||{}),n=k=>k==='attention'?(c.failed||0)+(c.interrupted||0):c[k]||0;
+    const total=mine?mine.length:b.total;
+    // Line 3: only what needs a look, and only when it is not zero. Everything else is under "All counts".
+    const ATT=[['attention','failed','bad'],['retry','retry','warn'],['needsnote','needs note','warn'],['consult','consult','warn'],['held','waiting for labs','warn'],['in_progress','in progress','run'],['skipped','skipped','']];
+    const REST=[['processed','processed',''],['pended','pended','ok'],['signed','signed','ok'],['cardonly','labs only',''],['queued','queued','']];
+    const count=([k,l,cls])=>`<button type="button" class="rb-count ${cls}${F.status===k?' on':''}" data-action="board-count" data-id="${k}" title="Show these patients"><strong>${n(k)}</strong> ${l}</button>`;
+    const att=ATT.filter(([k])=>moreOpen||n(k)||F.status===k),rest=REST.filter(([k])=>moreOpen||F.status===k);
     const buildings=[...new Set(b.patients.map(building))].sort();
     if(F.tier>MAX_TIER)F.tier=0;const tiers=[1,2].map(t=>[t,tierLeft(b,t)]);
+    if(F.building!=='all'&&!buildings.includes(F.building))buildings.push(F.building);
     const pill=(action,value,label,active)=>`<button class="rb-pill ${active?'active':''}" data-action="${action}" data-id="${esc(value)}">${label}</button>`;
-    // Filters as dropdowns (one row, no sideways scrolling on a phone).
     const sel=(action,label,opts,v,tierOpts)=>`<select class="rb-select${opts[0]&&v!==opts[0][0]?' active':''}" data-board-select="${action}" aria-label="${label}">${opts.map(([id,l])=>`<option value="${esc(id)}"${tierOpts&&id!=='0'?` data-tier-left="${esc(id)}"`:''}${id===v?' selected':''}>${esc(l)}</option>`).join('')}</select>`;
-    return RunView.strip()+`<div class="rb-head"><div><h1>${esc(b.list)}</h1><p class="small muted">${b.live?'<span class="rb-live"></span>Live · ':''}${b.passes.length} pass${b.passes.length===1?'':'es'} · started ${esc(date(b.started_at))}${esc(asOf(b))} · updated ${esc(age(S.data.updated_at))}${pastDay?' · <strong>past day, read-only</strong>':stale()?' · <strong>latest run, not today</strong>':''}</p>${daySel()}</div>${lists().length>1?`<div class="rb-lists">${lists().map(x=>pill('board-list',x.slug,esc(x.list)+(x.live?' ●':''),x.slug===b.slug)).join('')}</div>`:''}</div>
-      <div class="rb-counts"><button type="button" class="rb-count${F.status==='all'?' on':''}" data-action="board-count" data-id="all" title="Show everyone"><strong>${mine?mine.length:b.total}</strong> patients</button>${count('processed','processed')}${count('pended','pended','ok')}${count('cardonly','labs only')}${count('consult','consult','warn')}${count('held','waiting for labs','warn')}${count('in_progress','in progress','run')}${count('retry','retry','warn')}${count('skipped','skipped')}${n('failed')+n('interrupted')?`<button type="button" class="rb-count bad${F.status==='attention'?' on':''}" data-action="board-count" data-id="attention" title="Show these patients"><strong>${n('failed')+n('interrupted')}</strong> failed</button>`:''}</div>
-      <div class="rb-filters"><label class="rb-search">${icon('search')}<input id="board-search" type="search" placeholder="Name, MRN, bed, device, hospitalist" value="${esc(F.query)}" autocomplete="off" aria-label="Search the run"></label>
-      <div class="rb-row rb-selects"><span class="rb-views">${(()=>{const vc=viewCounts(b),sh=prefs().shade;return pill('board-view','review',`To review · <span id="rb-n-todo">${vc.todo}</span>`,F.view==='review'||(!sh&&F.view==='done'))+(sh?pill('board-view','done',`Reviewed · <span id="rb-n-done">${vc.done}</span>`,F.view==='done'):'');})()}${pill('board-view','list','Full list',F.view==='list')}</span>${sel('board-tier','Tier',[['0','All tiers'],...tiers.map(([t,k])=>[String(t),'Tier '+t+' · '+k]),[MED,'Med · '+tierLeft(b,MED)]],String(F.tier||0),true)}${sel('board-building','Building',[['all','All buildings'],...buildings.map(x=>[x,x])],F.building)}${providerSel(b,sel)}${cardControls()}${S.data?.user?.role==='partner'?'':'<button class="btn link small" data-action="settings">Sort settings</button>'}</div></div>
+    const tierName=t=>t===MED?'Med · '+tierLeft(b,MED):'Tier '+t+' · '+tierLeft(b,Number(t));
+    // All = everyone in this provider + building, whatever their flags.
+    const allN=b.patients.filter(p=>providerOk(p)&&(F.building==='all'||building(p)===F.building)).length;
+    const active=(F.tier?1:0)+(F.building!=='all'?1:0);
+    const chips=(F.tier?`<button type="button" class="rb-chip" data-action="board-tier" data-id="0" aria-label="Clear the tier filter"><span data-tier-left="${esc(String(F.tier))}">${esc(tierName(F.tier))}</span> ✕</button>`:'')+(F.building!=='all'?`<button type="button" class="rb-chip" data-action="board-building" data-id="all" aria-label="Clear the building filter">${esc(F.building)} ✕</button>`:'');
+    const note=pastDay?'Past day, read-only':stale()?'Latest run, not today':'';
+    return RunView.strip()+`<div class="rb-head"><div class="rb-title"><h1>${esc(b.list)}</h1><button type="button" class="rb-run" data-action="board-run" aria-expanded="${runOpen}" title="Run details">${b.live?'<span class="rb-live"></span>Live · ':''}updated ${esc(age(S.data.updated_at))}</button></div>${lists().length>1?`<div class="rb-lists">${lists().map(x=>pill('board-list',x.slug,esc(x.list)+(x.live?' ●':''),x.slug===b.slug)).join('')}</div>`:''}</div>
+      ${note?`<p class="small rb-note"><strong>${note}</strong></p>`:''}${runOpen?`<p class="small muted rb-rundetail">${b.passes.length} pass${b.passes.length===1?'':'es'} · started ${esc(date(b.started_at))}${esc(asOf(b))}</p>`:''}
+      <div class="rb-row rb-selects rb-scope">${daySel()}${providerSel(b,sel)}</div>
+      <div class="rb-counts">${att.length?'':`<span class="rb-quiet"><strong>${n('processed')}</strong> of ${total} processed</span>`}${att.map(count).join('')}${rest.map(count).join('')}<button type="button" class="rb-more" data-action="board-more" aria-expanded="${moreOpen}">${moreOpen?'Fewer counts':'All counts'}</button></div>
+      <div class="rb-filters"><div class="rb-views rb-tabs">${(()=>{const vc=viewCounts(b),sh=prefs().shade;return pill('board-view','review',`To review · <span id="rb-n-todo">${vc.todo}</span>`,F.view==='review'||(!sh&&F.view==='done'))+(sh?pill('board-view','done',`Reviewed · <span id="rb-n-done">${vc.done}</span>`,F.view==='done'):'');})()}${pill('board-view','list','All · '+allN,F.view==='list')}</div>
+      <div class="rb-searchrow"><label class="rb-search">${icon('search')}<input id="board-search" type="search" placeholder="Name, MRN, bed, device, hospitalist" value="${esc(F.query)}" autocomplete="off" aria-label="Search the run"></label><button type="button" class="rb-pill rb-fbtn${active?' on':''}" data-action="board-filters" aria-expanded="${filtersOpen}">Filters${active?' · '+active:''}</button></div>
+      ${chips&&!filtersOpen?`<div class="rb-row rb-chips">${chips}</div>`:''}${filtersOpen?`<div class="rb-row rb-selects rb-panel">${sel('board-tier','Tier',[['0','All tiers'],...tiers.map(([t,k])=>[String(t),'Tier '+t+' · '+k]),[MED,'Med · '+tierLeft(b,MED)]],String(F.tier||0),true)}${sel('board-building','Building',[['all','All buildings'],...buildings.map(x=>[x,x])],F.building)}${cardControls()}${S.data?.user?.role==='partner'?'':'<button class="btn link small" data-action="settings">Sort settings</button>'}</div>`:''}</div>
       <div id="board-results" class="rb-list">${results()}</div>`;
   }
 
   function action(a,b){
     if(a==='board-day'){pickDay(b.dataset.id);return true;}
+    if(a==='board-run'){runOpen=!runOpen;render();return true;}
+    if(a==='board-more'){moreOpen=!moreOpen;render();return true;}
+    if(a==='board-filters'){filtersOpen=!filtersOpen;render();return true;}
     if(a==='board-list')F.list=b.dataset.id;
     else if(a==='board-tier')F.tier=b.dataset.id===MED?MED:Number(b.dataset.id);
     else if(a==='board-view'){F.view=['list','done'].includes(b.dataset.id)?b.dataset.id:'review';held.clear();}
