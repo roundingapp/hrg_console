@@ -61,6 +61,15 @@ function head(title,subtitle,extra=''){return `<div class="pagehead"><div><div c
 // abnormal colour stays (threshold_tier), so the value still reads as abnormal.
 const MAX_TIER=2;
 function dropTier3(d){for(const r of d?.results||[]){if(r.tier>MAX_TIER){r.threshold_tier=r.threshold_tier??r.tier;r.tier=0;}}return d;}
+// iPhone home-screen app: the tab bar is fixed to the bottom of the screen, and after the screen changes size
+// (a rotate, the wide phone opening) it was seen left part-way up the page (Neil 2026-12-17, a picture). The cause
+// is NOT proven: nothing in this page moves the bar, and there is no such phone to test on. Laying the bar out again
+// once the new size has settled is the usual cure for a fixed bar left behind; it changes nothing when the bar is right.
+function reseatNav(){const h=document.getElementById('bottomnav-host');if(!h)return;h.hidden=true;void h.offsetHeight;h.hidden=false;}
+let reseatTimers=[];
+function reseatSoon(){reseatTimers.forEach(clearTimeout);reseatTimers=[0,300,900].map(ms=>setTimeout(reseatNav,ms));}
+['resize','orientationchange','pageshow'].forEach(t=>window.addEventListener(t,reseatSoon));
+if(window.visualViewport)window.visualViewport.addEventListener('resize',reseatSoon);
 function bottomNav(html){let h=document.getElementById('bottomnav-host');if(!h){h=document.createElement('div');h.id='bottomnav-host';document.body.appendChild(h);}if(h.dataset.html!==html){h.dataset.html=html;h.innerHTML=html;}}
 function render(quiet=false){
   if(!S.data)return;
