@@ -30,6 +30,10 @@ const RunBoard=(()=>{
   const resultsFor=id=>past?[]:(S.data?.results||[]).filter(r=>r.patient_id===id);
   const building=p=>p.location_scope?.building||String(p.unit||'').replace(/^HMH\s+/,'').split(/\s+/)[0]||'Unknown';
   const unit=p=>p.location_scope?.unit||p.unit||'No location';
+  // 'ICU' in the building filter = every ICU unit in any building (the fleet's own
+  // ICU words, v2 roster/partition.py ICU_KEYWORDS), not one building.
+  const isIcu=p=>/icu|ccu|critical care/i.test(unit(p));
+  const inBuilding=p=>F.building==='all'||(F.building==='ICU'?isIcu(p):building(p)===F.building);
   // Building as it reads on the card, in front of the room: 'HMH DUNN' → 'Dunn';
   // other campuses keep their prefix ('HMCCH JONES').
   // Hospitalist (the roster row's attending) as it reads on the card:
@@ -229,7 +233,7 @@ const RunBoard=(()=>{
     const rank=LabView.priority(resultsFor(p.patient_id));
     if(!anyTier&&F.tier&&!inTier(p,F.tier))return false;
     if(!statusOk(p))return false;
-    if(F.building!=='all'&&building(p)!==F.building)return false;
+    if(!inBuilding(p))return false;
     if(!providerOk(p))return false;
     const q=F.query.trim().toLowerCase();
     return !q||[p.name,p.mrn,p.bed,p.unit,p.away,p.device_label,p.attending].join(' ').toLowerCase().includes(q);
@@ -240,7 +244,7 @@ const RunBoard=(()=>{
   // Only the building and search filters apply.
   function listShown(b){
     const q=F.query.trim().toLowerCase();
-    return b.patients.filter(p=>statusOk(p)&&(F.building==='all'||building(p)===F.building)&&providerOk(p)&&(!q||[p.name,p.mrn,p.bed,p.unit,p.away,p.attending].join(' ').toLowerCase().includes(q)));
+    return b.patients.filter(p=>statusOk(p)&&inBuilding(p)&&providerOk(p)&&(!q||[p.name,p.mrn,p.bed,p.unit,p.away,p.attending].join(' ').toLowerCase().includes(q)));
   }
   function fullList(b){
     const shown=listShown(b);
@@ -350,14 +354,14 @@ const RunBoard=(()=>{
     const STATES=[['processed','processed',''],['pended','pended','ok'],['cardonly','labs only',''],['consult','consult','warn'],['held','waiting for labs','warn'],['in_progress','in progress','run'],['retry','retry','warn'],['skipped','skipped',''],['needsnote','needs note','warn'],['attention','failed','bad']];
     const count=([k,l,cls])=>`<button type="button" class="rb-count ${cls}${F.status===k?' on':''}" data-action="board-count" data-id="${k}" title="Show these patients"><strong>${n(k)}</strong> ${l}</button>`;
     const states=STATES.filter(([k])=>!['needsnote','attention'].includes(k)||n(k)||F.status===k);
-    const buildings=[...new Set(b.patients.map(building))].sort();
+    const buildings=[...new Set(b.patients.map(building))].filter(x=>x!=='ICU').sort();const icuN=b.patients.filter(p=>providerOk(p)&&isIcu(p)).length;
     if(F.tier>MAX_TIER)F.tier=0;const tiers=[1,2].map(t=>[t,tierLeft(b,t)]);
-    if(F.building!=='all'&&!buildings.includes(F.building))buildings.push(F.building);
+    if(!['all','ICU'].includes(F.building)&&!buildings.includes(F.building))buildings.push(F.building);
     const pill=(action,value,label,active)=>`<button class="rb-pill ${active?'active':''}" data-action="${action}" data-id="${esc(value)}">${label}</button>`;
     const sel=(action,label,opts,v,tierOpts)=>`<select class="rb-select${opts[0]&&v!==opts[0][0]?' active':''}" data-board-select="${action}" aria-label="${label}">${opts.map(([id,l])=>`<option value="${esc(id)}"${tierOpts&&id!=='0'?` data-tier-left="${esc(id)}"`:''}${id===v?' selected':''}>${esc(l)}</option>`).join('')}</select>`;
     const tierName=t=>t===MED?'Med · '+tierLeft(b,MED):'Tier '+t+' · '+tierLeft(b,Number(t));
     // All = everyone in this provider + building, whatever their flags.
-    const allN=b.patients.filter(p=>providerOk(p)&&(F.building==='all'||building(p)===F.building)).length;
+    const allN=b.patients.filter(p=>providerOk(p)&&inBuilding(p)).length;
     const active=(F.tier?1:0)+(F.building!=='all'?1:0);
     const chips=(F.tier?`<button type="button" class="rb-chip" data-action="board-tier" data-id="0" aria-label="Clear the tier filter"><span data-tier-left="${esc(String(F.tier))}">${esc(tierName(F.tier))}</span> ✕</button>`:'')+(F.building!=='all'?`<button type="button" class="rb-chip" data-action="board-building" data-id="all" aria-label="Clear the building filter">${esc(F.building)} ✕</button>`:'');
     const note=pastDay?'Past day, read-only':stale()?'Latest run, not today':'';
@@ -367,7 +371,7 @@ const RunBoard=(()=>{
       <div class="rb-counts"><button type="button" class="rb-count${F.status==='all'?' on':''}" data-action="board-count" data-id="all" title="Show everyone"><strong>${total}</strong> patients</button>${states.map(count).join('')}</div>
       <div class="rb-filters"><div class="rb-views rb-tabs">${(()=>{const vc=viewCounts(b),sh=prefs().shade;return pill('board-view','review',`To review · <span id="rb-n-todo">${vc.todo}</span>`,F.view==='review'||(!sh&&F.view==='done'))+(sh?pill('board-view','done',`Reviewed · <span id="rb-n-done">${vc.done}</span>`,F.view==='done'):'');})()}${pill('board-view','list','All · '+allN,F.view==='list')}</div>
       <div class="rb-searchrow"><label class="rb-search">${icon('search')}<input id="board-search" type="search" placeholder="Name, MRN, bed, device, hospitalist" value="${esc(F.query)}" autocomplete="off" aria-label="Search the run"></label><button type="button" class="rb-pill rb-fbtn${active?' on':''}" data-action="board-filters" aria-expanded="${filtersOpen}">Filters${active?' · '+active:''}</button></div>
-      ${chips&&!filtersOpen?`<div class="rb-row rb-chips">${chips}</div>`:''}${filtersOpen?`<div class="rb-row rb-selects rb-panel">${sel('board-tier','Tier',[['0','All tiers'],...tiers.map(([t,k])=>[String(t),'Tier '+t+' · '+k]),[MED,'Med · '+tierLeft(b,MED)]],String(F.tier||0),true)}${sel('board-building','Building',[['all','All buildings'],...buildings.map(x=>[x,x])],F.building)}${cardControls()}${S.data?.user?.role==='partner'?'':'<button class="btn link small" data-action="settings">Sort settings</button>'}</div>`:''}</div>
+      ${chips&&!filtersOpen?`<div class="rb-row rb-chips">${chips}</div>`:''}${filtersOpen?`<div class="rb-row rb-selects rb-panel">${sel('board-tier','Tier',[['0','All tiers'],...tiers.map(([t,k])=>[String(t),'Tier '+t+' · '+k]),[MED,'Med · '+tierLeft(b,MED)]],String(F.tier||0),true)}${sel('board-building','Building',[['all','All buildings'],['ICU','All ICUs · '+icuN],...buildings.map(x=>[x,x])],F.building)}${cardControls()}${S.data?.user?.role==='partner'?'':'<button class="btn link small" data-action="settings">Sort settings</button>'}</div>`:''}</div>
       <div id="board-results" class="rb-list">${results()}</div>`;
   }
 
