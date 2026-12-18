@@ -214,6 +214,30 @@ const RunBoard=(()=>{
     return rows.map(r=>`<div class="rb-img"><strong>${esc(r.label)}</strong> ${esc(String(r.report||'No report text').replace(/\s+/g,' ').trim())}</div>`).join('');
   }
 
+  // Labs watch (Dr. Sutaria, 2026-12-18): a tick on the card, a badge beside it. The server sends what the phones
+  // last read off Results for each ticked patient (console/labwatch.py). The web copy shows the badge, read-only.
+  const canWatch=()=>!past&&!window.Hosted&&S.data?.user?.role==='owner';
+  const lwBadge=w=>w?`<span class="rb-lw lw-${esc(w.badge.kind)}" title="Labs watch">${w.badge.kind==='abnormal'?'▲ ':w.badge.kind==='new'?'● ':w.badge.kind==='pending'?'⏳ ':''}${esc(w.badge.text)}</span>`:'';
+  const lwTime=t=>t?new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):'';
+  const lwRow=r=>`<div class="rb-lw-row${r.abnormal.length?' bad':''}"><div><strong>${esc(r.name)}</strong> <span class="muted">${esc(date(r.dt))}</span>${r.abnormal.map(a=>`<span class="rb-lw-ab">${esc(a)}</span>`).join('')}</div><pre>${esc(r.text)}</pre></div>`;
+  function lwBody(p){
+    const w=p.labwatch,tick=canWatch()&&p.mrn?`<button type="button" class="btn link small rb-watch" data-action="labwatch-tick" data-mrn="${esc(p.mrn)}" data-on="${w?0:1}" aria-pressed="${!!w}">${w?'☑':'☐'} Watch labs</button>`:'';
+    if(!w)return tick?`<div class="rb-lw-box">${tick}</div>`:'';
+    const checked=w.scanned_at?'Last checked '+lwTime(w.scanned_at):'Not checked yet';
+    return `<div class="rb-lw-box on">${tick}${lwBadge(w)}<span class="small muted">${esc(checked)}${w.failed?' · the last check could not read Results':''}</span>${w.new.length?`<div class="rb-lw-sec"><span class="rb-sec-t">NEW SINCE ${esc(lwTime(w.since))}</span>${w.new.map(lwRow).join('')}${canWatch()?`<button type="button" class="btn small" data-action="labwatch-review" data-mrn="${esc(p.mrn)}">Mark reviewed</button>`:''}</div>`:''}${w.pending.length?`<div class="rb-lw-sec"><span class="rb-sec-t">IN PROCESS</span>${w.pending.map(r=>`<div class="rb-lw-pend">${esc(r.name)} <span class="muted">${esc(date(r.dt))}</span></div>`).join('')}</div>`:''}</div>`;
+  }
+  function lwButton(){
+    const lw=S.data?.labwatch;if(!canWatch()||!lw||!lw.count)return '';
+    const r=lw.request||{};
+    return `<div class="rb-row rb-lw-bar"><button type="button" class="btn small primary" data-action="labwatch-go"${r.open?' disabled':''}>Check labs (${lw.count} watched)</button>${r.note?`<span class="small muted">${esc(r.note)}${r.asked?' · asked '+esc(r.asked):''}${r.closed?' · finished '+esc(r.closed):''}</span>`:''}</div>`;
+  }
+  function lwAction(a,b){
+    const body=a==='labwatch-go'?{go:true}:a==='labwatch-review'?{mrn:b.dataset.mrn,reviewed:true}:{mrn:b.dataset.mrn,watch:b.dataset.on==='1'};
+    b.disabled=true;
+    api('/api/labwatch',body).then(r=>{if(a==='labwatch-go'&&r?.note)toast(r.note);return load(true);}).catch(e=>{b.disabled=false;toast(e.message);});
+    return true;
+  }
+
   function card(p,opts={}){
     const results=resultsFor(p.patient_id),rank=LabView.priority(results),key='board:'+p.patient_id;
     const fish=fishbone(results);
@@ -221,7 +245,7 @@ const RunBoard=(()=>{
     const tier=(rank.tier?`<span class="rb-tier t${rank.tier}">${rank.critical?'!':''}T${rank.tier}</span>`:'')+(medFlags(p).length?'<span class="rb-tier tmed">Med</span>':'');
     const medFace=medFlags(p).length?`<div class="rb-med">${medFlags(p).map(f=>`<span class="rb-med-item" data-med-flag="${esc(f.key)}">${esc(f.text)}</span>`).join('')}</div>`:'';
     const noLabs=['queued','in_progress','held'].includes(p.status)?'labs pending':'no lab results today';
-    return `<details class="rb-card patient-card tier${rank.tier}" data-patient-id="${esc(p.patient_id)}" data-card-key="${esc(key)}"${shadeAttr(p.patient_id)} ${S.expandedPatients.has(key)?'open':''}><summary><div class="rb-line">${p.mrn?`<button type="button" class="rb-name rb-name-copy" data-action="copy-mrn" data-mrn="${esc(p.mrn)}" aria-label="Copy MRN ${esc(p.mrn)}" title="Tap to copy MRN"><strong>${esc(p.name)}</strong></button>`:`<strong class="rb-name">${esc(p.name)}</strong>`}${p.mrn?`<button type="button" class="patient-mrn" data-action="copy-mrn" data-mrn="${esc(p.mrn)}" aria-label="Copy MRN ${esc(p.mrn)}" title="Tap to copy MRN"><span class="mrn-value">${esc(p.mrn)}</span>${icon('copy')}</button>`:''}${tier}${p.flags.map(f=>`<span class="rb-flag" title="Wildcard left in the pended note">${esc(f)}</span>`).join('')}<span class="rb-dev">${esc(p.device_label||'—')}</span><span class="rb-stcol">${status}${(p.providers||[]).length?`<span class="rb-prov" title="Provider list">${esc(p.providers.join(', '))}</span>`:''}</span></div><div class="rb-where"><span class="rb-bed">${esc([bldg(p),p.bed||'—'].filter(Boolean).join(' '))}${p.away?' · in '+esc(p.away):''}</span>${p.attending?`<span class="rb-att" title="Hospitalist: ${esc(p.attending)}">${esc(attending(p.attending))}</span>`:''}</div>${fish||`<div class="rb-nolabs">${noLabs}</div>`}${medFace}${imagingFace(p)}</summary><div class="rb-body"><div class="rb-meta"><span>${esc(p.label)}${p.since?' · '+esc(date(p.since)):''}${p.planned&&p.planned!==p.device?' · planned '+esc(p.planned):''}</span>${S.data?.user?.role==='partner'?'':`<button class="btn link small" data-action="patient" data-id="${esc(p.patient_id)}"${p.pended_ap?.text?' data-owner="sutaria" title="Open the pended note"':''}>${icon('note')} Notes</button>`}${window.CaseReview?.button(p)||''}<button class="btn link small rb-unreview" data-action="board-unreview" data-id="${esc(p.patient_id)}">Mark unreviewed</button></div>${p.why?`<p class="rb-why small muted">Why: ${esc(p.why)}</p>`:''}${stack(p)}</div></details>`;
+    return `<details class="rb-card patient-card tier${rank.tier}" data-patient-id="${esc(p.patient_id)}" data-card-key="${esc(key)}"${shadeAttr(p.patient_id)} ${S.expandedPatients.has(key)?'open':''}><summary><div class="rb-line">${p.mrn?`<button type="button" class="rb-name rb-name-copy" data-action="copy-mrn" data-mrn="${esc(p.mrn)}" aria-label="Copy MRN ${esc(p.mrn)}" title="Tap to copy MRN"><strong>${esc(p.name)}</strong></button>`:`<strong class="rb-name">${esc(p.name)}</strong>`}${p.mrn?`<button type="button" class="patient-mrn" data-action="copy-mrn" data-mrn="${esc(p.mrn)}" aria-label="Copy MRN ${esc(p.mrn)}" title="Tap to copy MRN"><span class="mrn-value">${esc(p.mrn)}</span>${icon('copy')}</button>`:''}${tier}${p.flags.map(f=>`<span class="rb-flag" title="Wildcard left in the pended note">${esc(f)}</span>`).join('')}<span class="rb-dev">${esc(p.device_label||'—')}</span><span class="rb-stcol">${status}${(p.providers||[]).length?`<span class="rb-prov" title="Provider list">${esc(p.providers.join(', '))}</span>`:''}</span></div><div class="rb-where"><span class="rb-bed">${esc([bldg(p),p.bed||'—'].filter(Boolean).join(' '))}${p.away?' · in '+esc(p.away):''}</span>${p.attending?`<span class="rb-att" title="Hospitalist: ${esc(p.attending)}">${esc(attending(p.attending))}</span>`:''}</div>${fish||`<div class="rb-nolabs">${noLabs}</div>`}${medFace}${p.labwatch?`<div class="rb-lw-face">${lwBadge(p.labwatch)}</div>`:''}${imagingFace(p)}</summary><div class="rb-body"><div class="rb-meta"><span>${esc(p.label)}${p.since?' · '+esc(date(p.since)):''}${p.planned&&p.planned!==p.device?' · planned '+esc(p.planned):''}</span>${S.data?.user?.role==='partner'?'':`<button class="btn link small" data-action="patient" data-id="${esc(p.patient_id)}"${p.pended_ap?.text?' data-owner="sutaria" title="Open the pended note"':''}>${icon('note')} Notes</button>`}${window.CaseReview?.button(p)||''}<button class="btn link small rb-unreview" data-action="board-unreview" data-id="${esc(p.patient_id)}">Mark unreviewed</button></div>${lwBody(p)}${p.why?`<p class="rb-why small muted">Why: ${esc(p.why)}</p>`:''}${stack(p)}</div></details>`;
   }
 
   const isProcessed=p=>{const live=current()?.live;return !(['queued','in_progress','retry'].includes(p.status)||(live&&['held','interrupted'].includes(p.status)));};
@@ -366,7 +390,7 @@ const RunBoard=(()=>{
     const chips=(F.tier?`<button type="button" class="rb-chip" data-action="board-tier" data-id="0" aria-label="Clear the tier filter"><span data-tier-left="${esc(String(F.tier))}">${esc(tierName(F.tier))}</span> ✕</button>`:'')+(F.building!=='all'?`<button type="button" class="rb-chip" data-action="board-building" data-id="all" aria-label="Clear the building filter">${esc(F.building)} ✕</button>`:'');
     const note=pastDay?'Past day, read-only':stale()?'Latest run, not today':'';
     return RunView.strip()+`<div class="rb-head"><div class="rb-title"><h1>${esc(b.list)}</h1><button type="button" class="rb-run" data-action="board-run" aria-expanded="${runOpen}" title="Run details">${b.live?'<span class="rb-live"></span>Live · ':''}updated ${esc(age(S.data.updated_at))}</button></div>${lists().length>1?`<div class="rb-lists">${lists().map(x=>pill('board-list',x.slug,esc(x.list)+(x.live?' ●':''),x.slug===b.slug)).join('')}</div>`:''}</div>
-      ${note?`<p class="small rb-note"><strong>${note}</strong></p>`:''}${runOpen?`<p class="small muted rb-rundetail">${b.passes.length} pass${b.passes.length===1?'':'es'} · started ${esc(date(b.started_at))}${esc(asOf(b))}</p>`:''}
+      ${note?`<p class="small rb-note"><strong>${note}</strong></p>`:''}${lwButton()}${runOpen?`<p class="small muted rb-rundetail">${b.passes.length} pass${b.passes.length===1?'':'es'} · started ${esc(date(b.started_at))}${esc(asOf(b))}</p>`:''}
       <div class="rb-row rb-selects rb-scope">${daySel()}${providerSel(b,sel)}</div>
       <div class="rb-counts"><button type="button" class="rb-count${F.status==='all'?' on':''}" data-action="board-count" data-id="all" title="Show everyone"><strong>${total}</strong> patients</button>${states.map(count).join('')}</div>
       <div class="rb-filters"><div class="rb-views rb-tabs">${(()=>{const vc=viewCounts(b),sh=prefs().shade;return pill('board-view','review',`To review · <span id="rb-n-todo">${vc.todo}</span>`,F.view==='review'||(!sh&&F.view==='done'))+(sh?pill('board-view','done',`Reviewed · <span id="rb-n-done">${vc.done}</span>`,F.view==='done'):'');})()}${pill('board-view','list','All · '+allN,F.view==='list')}</div>
@@ -377,6 +401,7 @@ const RunBoard=(()=>{
 
   function action(a,b){
     if(a==='board-day'){pickDay(b.dataset.id);return true;}
+    if(a.startsWith('labwatch-'))return lwAction(a,b);
     if(a==='board-run'){runOpen=!runOpen;render();return true;}
     if(a==='board-filters'){filtersOpen=!filtersOpen;render();return true;}
     if(a==='board-list')F.list=b.dataset.id;

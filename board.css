@@ -143,3 +143,13 @@ button.patient-code{display:inline-block;flex:none;min-height:0;margin:-8px -6px
 .rb-chips{gap:6px}
 .rb-chip{border:1px solid #2f9e6a;background:var(--surface);border-radius:999px;padding:4px 10px;font:inherit;font-size:13.31px;font-weight:600;color:var(--ink);white-space:nowrap;cursor:pointer}
 .rb-panel{padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+
+/* Labs watch (2026-12-18): the badge beside the tick. Grey = still in process, blue = new, red = abnormal. */
+.rb-lw{font-size:12.1px;font-weight:700;border-radius:4px;padding:0 5px;line-height:15px;white-space:nowrap;background:var(--bg);color:var(--muted)}
+.rb-lw.lw-new{background:#e3f2fd;color:#1565c0}.rb-lw.lw-abnormal{background:var(--red-light);color:var(--red)}.rb-lw.lw-error{background:var(--amber-light);color:var(--amber)}
+.rb-lw-box{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:4px 0}.rb-lw-box.on{padding:6px 8px;border:1px solid var(--line);border-radius:6px}
+.rb-lw-sec{flex-basis:100%;display:flex;flex-direction:column;gap:3px;align-items:flex-start}
+.rb-lw-row{width:100%;font-size:13px}.rb-lw-row pre{white-space:pre-wrap;font:inherit;font-size:12.5px;margin:2px 0 4px 12px;color:var(--muted);max-height:9em;overflow:auto}
+.rb-lw-ab{margin-left:6px;font-size:12.1px;font-weight:700;color:var(--red)}.rb-lw-pend{font-size:13px}
+.rb-lw-bar{display:flex;align-items:center;gap:8px;margin:4px 0}.rb-watch[aria-pressed="true"]{font-weight:700}
+.rb-lw-face{margin-top:3px}
