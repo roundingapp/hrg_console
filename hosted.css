@@ -31,3 +31,22 @@
 #hv-pop h4{margin:.3rem 0 .2rem;font-size:.8rem;text-transform:uppercase;letter-spacing:.03em;color:var(--muted,#667085)}
 #hv-pop ul{margin:0 0 .3rem;padding-left:1rem}
 #hv-pop p{margin:.25rem 0}
+/* New consult for the day's rounder (hosted_consult.js). Sits under the banner, outside #app. */
+#hosted-consult{max-width:760px;margin:.6rem auto 0;padding:.7rem .9rem;border:1px solid var(--line,#d9dee5);border-radius:12px;background:var(--card,#fff);color:var(--ink,#1b2733);font-size:.9rem;box-sizing:border-box;width:calc(100% - 1.2rem)}
+#hosted-consult[hidden]{display:none}
+#hosted-consult .hc-form{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
+#hosted-consult label{font-weight:600;white-space:nowrap}
+#hosted-consult input{flex:1 1 9rem;min-width:0;padding:.55rem .7rem;border:1px solid var(--line,#d9dee5);border-radius:8px;font-size:16px;box-sizing:border-box}
+#hosted-consult .btn{display:inline-flex!important;min-height:40px}
+#hosted-consult .hc-confirm{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin-top:.55rem;padding:.55rem .7rem;border-radius:8px;background:var(--teal-soft,#e6f4f1)}
+#hosted-consult .hc-confirm[hidden]{display:none}
+#hosted-consult .hc-confirm span{flex:1 1 12rem;font-weight:600}
+#hosted-consult .hc-note{margin:.5rem 0 0;color:#b42318}
+#hosted-consult .hc-help{margin:.45rem 0 0;font-size:.78rem;color:var(--muted,#66727f)}
+#hosted-consult .hc-list{list-style:none;margin:.55rem 0 0;padding:0;border-top:1px solid var(--line,#d9dee5)}
+#hosted-consult .hc-list li{display:grid;grid-template-columns:5.2rem 1fr;gap:0 .5rem;padding:.4rem 0;border-bottom:1px solid var(--line,#d9dee5)}
+#hosted-consult .hc-list li:last-child{border-bottom:0}
+#hosted-consult .hc-list small{grid-column:2;color:var(--muted,#66727f)}
+#hosted-consult .hc-list li[data-state=pended] b{color:#12803f}
+#hosted-consult .hc-list li[data-state=failed] b,#hosted-consult .hc-list li[data-state=refused] b{color:#b42318}
+#hosted-consult .hc-list li[data-state=sent] b,#hosted-consult .hc-list li[data-state=new] b{color:#9a5b00}
