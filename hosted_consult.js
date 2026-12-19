@@ -19,6 +19,12 @@
     const p = ((typeof S !== 'undefined' && S.data?.patients) || []).find(x => String(x.mrn || '').replace(/^0+/, '') === mrn.replace(/^0+/, ''));
     return p ? (p.name || '') : null;
   }
+  // A consult AutoNote already pended today for this record number (from the mini), as "10:42 AM", or ''.
+  function done(mrn) {
+    const m = (typeof S !== 'undefined' && S.data?.hosted?.consults_pended) || {}, k = mrn.replace(/^0+/, '');
+    for (const key of Object.keys(m)) if (key.replace(/^0+/, '') === k) return m[key];
+    return '';
+  }
   const hm = t => new Date(t).toLocaleTimeString('en-US', { timeZone: 'America/Chicago', hour: 'numeric', minute: '2-digit' });
   const LABEL = { '': 'Sending…', sent: 'Working', pended: 'Pended', failed: 'Not done', refused: 'Not sent', cancelled: 'Cancelled' };
 
@@ -37,10 +43,13 @@
     list.hidden = !list.innerHTML;
     msg.textContent = note; msg.hidden = !note;
     if (armed) {
-      const name = known(armed);
+      const name = known(armed), at = done(armed), who = `MRN ${armed}${name ? ' — ' + name : ''}`;
       confirm.hidden = false;
-      confirm.querySelector('span').textContent = name === null ? `MRN ${armed} is not on today's list yet. Send a new consult for this record number?`
-        : `MRN ${armed} — ${name}. Send a new consult?`;
+      confirm.classList.toggle('hc-done', !!at);
+      box.querySelector('[data-hc-send]').textContent = at ? 'Send anyway' : 'Send';
+      confirm.querySelector('span').textContent = at ? `${who}. A consult was already pended for this patient today at ${at}. Look in your Incomplete notes before sending again.`
+        : name === null ? `MRN ${armed} is not on today's list yet. Send a new consult for this record number?`
+        : `${who}. Send a new consult?`;
     } else confirm.hidden = true;
     box.querySelector('[data-hc-send]').disabled = busy;
   }
@@ -110,5 +119,5 @@
   }
   install();
   window.addEventListener('firebase-ready', install);
-  window.HostedConsult = { decorate, known };
+  window.HostedConsult = { decorate, known, done };
 })();

@@ -50,3 +50,4 @@
 #hosted-consult .hc-list li[data-state=pended] b{color:#12803f}
 #hosted-consult .hc-list li[data-state=failed] b,#hosted-consult .hc-list li[data-state=refused] b{color:#b42318}
 #hosted-consult .hc-list li[data-state=sent] b,#hosted-consult .hc-list li[data-state=new] b{color:#9a5b00}
+#hosted-consult .hc-confirm.hc-done{background:#fff3d6;color:#7a4b00}
