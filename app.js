@@ -253,6 +253,7 @@ const CodeBox={
     // Patient code box: one card — who, then code and MRN as two equal tap-to-copy tiles, then Open (Neil 2026-12-16: "ugly, fix it. make MRN tappable copy").
     const html=st.code&&st.card?`<div class="cx-card">${st.name?`<div class="cx-card-name">${esc(st.name)}</div>`:''}${st.tag?`<div class="cx-card-tag">${esc(st.tag)}</div>`:''}<div class="cx-card-ids"><button type="button" class="patient-code cx-tile code" data-code="${esc(st.code)}" title="Tap to copy patient code"><small>Code</small><strong>${esc(st.code)}</strong></button><button type="button" class="cx-tile" data-action="copy-mrn" data-mrn="${esc(st.mrn)}" aria-label="Copy MRN ${esc(st.mrn)}" title="Tap to copy MRN"><small>MRN</small><strong class="mrn-value">${esc(st.mrn)}</strong></button></div>${st.open?`<button type="button" class="btn primary cx-card-open" data-action="code-open" data-id="${esc(st.open)}">Open patient</button>`:`<div class="cx-card-tag">Not on the console today</div>`}</div>`
       :st.code?`<button type="button" class="patient-code cx-codechip big" data-code="${esc(st.code)}" title="Tap to copy patient code">${esc(st.code)}</button><span class="cx-codenote">${esc(st.note||'')}</span>${st.open?`<button type="button" class="btn soft compact" data-action="code-open" data-id="${esc(st.open)}">Open patient</button>`:''}`
+      :st.matches?(st.matches.length?`<div class="cx-matches">${st.matches.map(p=>`<button type="button" class="cx-match" data-action="code-pick" data-mrn="${esc(p.mrn)}"><strong>${esc(p.name)}</strong><small>${esc([p.dob?'DOB '+p.dob:'','MRN '+p.mrn,p.code||'no code yet'].filter(Boolean).join(' · '))}</small></button>`).join('')}${st.more?`<span class="cx-codenote">${st.more} more — type more of the name</span>`:''}</div>`:'<span class="cx-codenote">No patient with that name</span>')
       :st.checking?'<span class="cx-codenote">Checking…</span>'
       :st.none?`<button type="button" class="btn soft compact" data-action="make-code">${icon('plus')} Make code</button><span class="cx-codenote">No code yet</span>`
       :st.error?`<span class="cx-codenote bad">${esc(st.error)}</span>`:'';
@@ -306,7 +307,7 @@ async function rewalkGo(){
 }
 // Patient code box: any MRN -> its code, or Make code. No console card, nothing sent to Epic.
 function openCodeTool(){
-  dialog('Patient code','Type an MRN or a patient code. An MRN shows its code (a new one if it had none); a code shows whose it is.',`<label for="code-mrn">MRN or code</label><input id="code-mrn" inputmode="numeric" autocomplete="off" placeholder="MRN, or code like #48213"><div id="code-out" class="cx-code solo" aria-live="polite"></div>`,'',true);
+  dialog('Patient code','Type a name, an MRN or a patient code. A name lists who matches; an MRN shows its code (a new one if it had none); a code shows whose it is.',`<label for="code-mrn">Name, MRN or code</label><input id="code-mrn" type="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Name, MRN, or code like #48213"><div id="code-out" class="cx-code solo" aria-live="polite"></div>`,'',true);
   S.modal={kind:'code'};setTimeout(()=>$('#code-mrn')?.focus(),30);
 }
 // Who an MRN is, from the patients on the console (name + the card to open). Not on the console = MRN only.
@@ -318,6 +319,18 @@ function codeToolLook(left=false){
   const modal=S.modal,m=$('#code-mrn').value.trim(),out=$('#code-out');
   clearTimeout(CodeBox.timer);
   // A patient code (Neil 2026-12-16: "enter either MRN or code"): # or @ in front, or 5-6 bare digits (an MRN is longer).
+  // A name (Neil 2026-12-20: "need to be able to search by name too"): any letter in it. Lists who matches; a tap picks one.
+  if(/[a-z]/i.test(m)){
+    if(m.replace(/[^a-z0-9]/gi,'').length<2)return CodeBox.paint(out,{});
+    CodeBox.paint(out,{checking:true});
+    CodeBox.timer=setTimeout(async()=>{
+      if(S.modal!==modal||$('#code-mrn').value.trim()!==m)return;
+      let v;try{v=await api('/api/code',{name:m});}catch(e){return CodeBox.paint(out,{error:e.message});}
+      if(S.modal!==modal||$('#code-mrn').value.trim()!==m)return;
+      CodeBox.paint(out,{matches:v.matches,more:v.more});
+    },300);
+    return;
+  }
   const cm=/^([#@])?(\d{5,7})$/.exec(m.replace(/\s/g,''));
   if(cm&&(cm[1]||cm[2].length<=6)){
     CodeBox.paint(out,{checking:true});
@@ -604,6 +617,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-action]');
   if(a==='code-tool')return openCodeTool();
   if(a==='rewalk-tool')return openRewalkTool();
   if(a==='rewalk-go')return busy(()=>rewalkGo(),b);
+  if(a==='code-pick'){const i=$('#code-mrn');if(i){i.value=b.dataset.mrn;codeToolLook(true);}return;}
   if(a==='code-open'){const id=b.dataset.id;closeDialog(true);return openPatient(id);}
 
   busy(async()=>{
