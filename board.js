@@ -371,12 +371,12 @@ const RunBoard=(()=>{
     if(!b){const lr=stale()&&!pastDay?liveDay():'';return RunView.strip()+`<div class="rb-row rb-selects">${daySel()}</div>`+head('Morning run','No morning run today yet. The board fills in as soon as a run publishes its list.')+empty('No run to show',lr?'Today\u2019s run has not started. The latest run is from '+new Date(dayIso(lr)+'T12:00:00').toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'})+'.':'Start a morning run; every patient appears here before the first note.','clock')+(lr?`<p class="rb-row"><button type="button" class="btn" data-action="board-day" data-id="${lr}">Show latest run</button></p>`:'');}
     // With a provider picked, the counts are that provider's patients and each count filters within them (Neil 2026-12-16).
     const mine=F.provider==='all'?null:b.patients.filter(providerOk);
-    const c=mine?mine.reduce((m,p)=>(m[p.status]=(m[p.status]||0)+1,m),{processed:mine.filter(isProcessed).length}):(b.counts||{}),n=k=>k==='attention'?(c.failed||0)+(c.interrupted||0):c[k]||0;
+    const c=mine?mine.reduce((m,p)=>(m[p.status]=(m[p.status]||0)+1,m),{processed:mine.filter(isProcessed).length,pended_consults:mine.filter(p=>p.status==='pended'&&p.consult).length}):(b.counts||{}),n=k=>k==='attention'?(c.failed||0)+(c.interrupted||0):c[k]||0;
     const total=mine?mine.length:b.total;
     // Every state is on the counts row again (Neil 12/17, same day: "let's put the other states back here too").
     // Failed and needs note show only when there is one, as failed always did.
     const STATES=[['processed','processed',''],['pended','pended','ok'],['cardonly','labs only',''],['consult','consult','warn'],['held','waiting for labs','warn'],['in_progress','in progress','run'],['retry','retry','warn'],['skipped','skipped',''],['needsnote','needs note','warn'],['attention','failed','bad']];
-    const count=([k,l,cls])=>`<button type="button" class="rb-count ${cls}${F.status===k?' on':''}" data-action="board-count" data-id="${k}" title="Show these patients"><strong>${n(k)}</strong> ${l}</button>`;
+    const count=([k,l,cls])=>`<button type="button" class="rb-count ${cls}${F.status===k?' on':''}" data-action="board-count" data-id="${k}" title="${k==='pended'&&n('pended_consults')?'All pended notes (new consults among them)':'Show these patients'}"><strong>${n(k)}${k==='pended'&&n('pended_consults')?` (${n('pended_consults')})`:''}</strong> ${l}</button>`;
     const states=STATES.filter(([k])=>!['needsnote','attention'].includes(k)||n(k)||F.status===k);
     const buildings=[...new Set(b.patients.map(building))].filter(x=>x!=='ICU').sort();const icuN=b.patients.filter(p=>providerOk(p)&&isIcu(p)).length;
     if(F.tier>MAX_TIER)F.tier=0;const tiers=[1,2].map(t=>[t,tierLeft(b,t)]);
