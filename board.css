@@ -4,7 +4,7 @@
 .rb-head p{margin:2px 0 0}
 .rb-live{display:inline-block;width:7px;height:7px;border-radius:50%;background:#2f9e6a;margin-right:5px;animation:rb-pulse 1.6s infinite}
 @keyframes rb-pulse{50%{opacity:.3}}
-.rb-lists,.rb-row{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.rb-row{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
 .rb-counts{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:14.52px;color:var(--muted);margin-bottom:8px}
 .rb-count{background:none;border:1px solid transparent;border-radius:8px;padding:2px 6px;margin:0 -6px;font:inherit;color:inherit;cursor:pointer}.rb-count:hover{border-color:var(--line,#ddd)}.rb-count.on{border-color:currentColor;background:rgba(0,0,0,.04)}
 .rb-count strong{color:var(--ink);font-size:15.73px}

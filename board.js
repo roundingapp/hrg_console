@@ -5,7 +5,7 @@
 const RunBoard=(()=>{
   const statusText={queued:'Queued',in_progress:'In progress',pended:'Pended',signed:'Signed',consult:'Needs consult',held:'Waiting for labs',cardonly:'Labs only',needsnote:'Needs note',skipped:'Skipped',failed:'Failed',retry:'Retry',interrupted:'Interrupted'};
   const statusFilters=[['all','All'],['in_progress','In progress'],['pended','Pended'],['signed','Signed'],['consult','Consult'],['held','Labs'],['cardonly','Labs only'],['needsnote','Needs note'],['retry','Retry'],['attention','Failed'],['queued','Queued'],['skipped','Skipped'],['processed','Processed']];
-  const F={status:'all',building:'all',provider:'all',tier:0,query:'',list:'',view:'review'};
+  const F={status:'all',building:'all',provider:'all',tier:0,query:'',view:'review'};
   try{Object.assign(F,JSON.parse(sessionStorage.getItem('autonote_board')||'{}'));}catch{}
   const remember=()=>{try{sessionStorage.setItem('autonote_board',JSON.stringify({...F,query:''}));}catch{}};
   // Past-day review (2026-11-21: "review prior morning runs per date"): a chosen day's board
@@ -24,9 +24,10 @@ const RunBoard=(()=>{
   async function loadDays(){if(days||window.Hosted||S.data?.user?.role==='partner')return;days=[];try{days=(await api('/api/board')).days||[];render();}catch{days=null;}}
   // Today (or the latest run's day) is never a "past day": picking it shows the live board with its labs (Neil 2026-12-07).
   const liveDay=()=>String(S.data?.board?.day||'').replace(/-/g,'');
-  async function pickDay(d){if(d==='today'){showLatest=false;d='';}else if(d&&d===liveDay()){showLatest=true;d='';}if(!d){past=null;pastDay='';render();return;}try{const r=await api('/api/board?day='+encodeURIComponent(d));past=r.board;pastDay=d;F.list='';}catch(e){toast(e.message||'That day could not be loaded.');}render();}
+  async function pickDay(d){if(d==='today'){showLatest=false;d='';}else if(d&&d===liveDay()){showLatest=true;d='';}if(!d){past=null;pastDay='';render();return;}try{const r=await api('/api/board?day='+encodeURIComponent(d));past=r.board;pastDay=d;}catch(e){toast(e.message||'That day could not be loaded.');}render();}
   const daySel=()=>{if(!days||!days.length)return '';const live=liveDay(),lbl=d=>new Date(dayIso(d)+'T12:00:00').toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'});return `<select class="rb-select${pastDay?' active':''}" data-board-select="board-day" aria-label="Run date">${stale()?`<option value="today"${pastDay||showLatest?'':' selected'}>Today · no run yet</option>`:''}${days.includes(live)?'':`<option value="${live}"${pastDay||(stale()&&!showLatest)?'':' selected'}>Latest run</option>`}${days.map(d=>d===live?`<option value="${d}"${pastDay||(stale()&&!showLatest)?'':' selected'}>${lbl(d)} · ${stale()?'latest run':'today'}</option>`:`<option value="${d}"${d===pastDay?' selected':''}>${lbl(d)}</option>`).join('')}</select>`;};
-  const current=()=>lists().find(b=>b.slug===F.list)||lists()[0];
+  // The master list is the board; no list buttons (Neil 12/24: "we don't need this").
+  const current=()=>lists().find(b=>b.slug==='hrg-hmh')||lists()[0];
   const resultsFor=id=>past?[]:(S.data?.results||[]).filter(r=>r.patient_id===id);
   const building=p=>p.location_scope?.building||String(p.unit||'').replace(/^HMH\s+/,'').split(/\s+/)[0]||'Unknown';
   const unit=p=>p.location_scope?.unit||p.unit||'No location';
@@ -389,7 +390,7 @@ const RunBoard=(()=>{
     const active=(F.tier?1:0)+(F.building!=='all'?1:0);
     const chips=(F.tier?`<button type="button" class="rb-chip" data-action="board-tier" data-id="0" aria-label="Clear the tier filter"><span data-tier-left="${esc(String(F.tier))}">${esc(tierName(F.tier))}</span> ✕</button>`:'')+(F.building!=='all'?`<button type="button" class="rb-chip" data-action="board-building" data-id="all" aria-label="Clear the building filter">${esc(F.building)} ✕</button>`:'');
     const note=pastDay?'Past day, read-only':stale()?'Latest run, not today':'';
-    return RunView.strip()+`<div class="rb-head"><div class="rb-title"><h1>${esc(b.list)}</h1><button type="button" class="rb-run" data-action="board-run" aria-expanded="${runOpen}" title="Run details">${b.live?'<span class="rb-live"></span>Live · ':''}updated ${esc(age(S.data.updated_at))}</button></div>${lists().length>1?`<div class="rb-lists">${lists().map(x=>pill('board-list',x.slug,esc(x.list)+(x.live?' ●':''),x.slug===b.slug)).join('')}</div>`:''}</div>
+    return RunView.strip()+`<div class="rb-head"><div class="rb-title"><h1>${esc(b.list)}</h1><button type="button" class="rb-run" data-action="board-run" aria-expanded="${runOpen}" title="Run details">${b.live?'<span class="rb-live"></span>Live · ':''}updated ${esc(age(S.data.updated_at))}</button></div></div>
       ${note?`<p class="small rb-note"><strong>${note}</strong></p>`:''}${lwButton()}${runOpen?`<p class="small muted rb-rundetail">${b.passes.length} pass${b.passes.length===1?'':'es'} · started ${esc(date(b.started_at))}${esc(asOf(b))}</p>`:''}
       <div class="rb-row rb-selects rb-scope">${daySel()}${providerSel(b,sel)}</div>
       <div class="rb-counts"><button type="button" class="rb-count${F.status==='all'?' on':''}" data-action="board-count" data-id="all" title="Show everyone"><strong>${total}</strong> patients</button>${states.map(count).join('')}</div>
@@ -404,8 +405,7 @@ const RunBoard=(()=>{
     if(a.startsWith('labwatch-'))return lwAction(a,b);
     if(a==='board-run'){runOpen=!runOpen;render();return true;}
     if(a==='board-filters'){filtersOpen=!filtersOpen;render();return true;}
-    if(a==='board-list')F.list=b.dataset.id;
-    else if(a==='board-tier')F.tier=b.dataset.id===MED?MED:Number(b.dataset.id);
+    if(a==='board-tier')F.tier=b.dataset.id===MED?MED:Number(b.dataset.id);
     else if(a==='board-view'){F.view=['list','done'].includes(b.dataset.id)?b.dataset.id:'review';held.clear();}
     else if(a==='board-status')F.status=b.dataset.id;
     else if(a==='board-count'){const id=b.dataset.id;F.status=(F.status===id||id==='all')?'all':id;if(F.status!=='all'){F.view='list';F.tier=0;F.building='all';F.query='';}held.clear();}
