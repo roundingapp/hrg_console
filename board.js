@@ -235,10 +235,13 @@ const RunBoard=(()=>{
     const checked=w.scanned_at?'Last checked '+lwTime(w.scanned_at):'Not checked yet';
     return `<div class="rb-lw-box on">${tick}${lwBadge(w)}<span class="small muted">${esc(checked)}${w.failed?' · the last check could not read Results':''}</span>${w.new.length?`<div class="rb-lw-sec"><span class="rb-sec-t">NEW SINCE ${esc(lwTime(w.since))}</span>${w.new.map(lwRow).join('')}${canWatch()?`<button type="button" class="btn small" data-action="labwatch-review" data-mrn="${esc(p.mrn)}">Mark reviewed</button>`:''}</div>`:''}${w.pending.length?`<div class="rb-lw-sec"><span class="rb-sec-t">IN PROCESS</span>${w.pending.map(r=>`<div class="rb-lw-pend">${esc(r.name)} <span class="muted">${esc(date(r.dt))}</span></div>`).join('')}</div>`:''}</div>`;
   }
+  const lwNote=()=>{const r=S.data?.labwatch?.request||{};return canWatch()&&r.note?'Labs watch: '+r.note+(r.asked?' · asked '+r.asked:'')+(r.closed?' · finished '+r.closed:''):'';};
   function lwButton(){
     const lw=S.data?.labwatch;if(!canWatch()||!lw||!lw.count)return '';
-    const r=lw.request||{};
-    return `<div class="rb-row rb-lw-bar"><button type="button" class="btn small primary" data-action="labwatch-go"${r.open?' disabled':''}>Check labs (${lw.count} watched)</button>${r.note?`<span class="small muted">${esc(r.note)}${r.asked?' · asked '+esc(r.asked):''}${r.closed?' · finished '+esc(r.closed):''}</span>`:''}</div>`;
+    // One quiet line of text beside "updated" (Neil 2026-12-25: "it's a background watcher after all"); when it was
+    // asked and how it ended sit in the run details. Only a check that could not read the labs changes colour.
+    const r=lw.request||{},bad=r.state==='failed'&&!/^Cancelled/.test(r.note||'');
+    return `<button type="button" class="rb-lw-go${bad?' bad':''}" data-action="labwatch-go"${r.open?' disabled':''} title="${esc(lwNote()||'Read the watched patients\u2019 labs now')}">${r.open?'Checking labs…':(bad?'Labs not read · retry':'Check labs')+' · '+lw.count}</button>`;
   }
   function lwAction(a,b){
     const body=a==='labwatch-go'?{go:true}:a==='labwatch-review'?{mrn:b.dataset.mrn,reviewed:true}:{mrn:b.dataset.mrn,watch:b.dataset.on==='1'};
@@ -399,8 +402,8 @@ const RunBoard=(()=>{
     const active=(F.tier?1:0)+(F.building!=='all'?1:0);
     const chips=(F.tier?`<button type="button" class="rb-chip" data-action="board-tier" data-id="0" aria-label="Clear the tier filter"><span data-tier-left="${esc(String(F.tier))}">${esc(tierName(F.tier))}</span> ✕</button>`:'')+(F.building!=='all'?`<button type="button" class="rb-chip" data-action="board-building" data-id="all" aria-label="Clear the building filter">${esc(F.building)} ✕</button>`:'');
     const note=pastDay?'Past day, read-only':stale()?'Latest run, not today':'';
-    return RunView.strip()+`<div class="rb-head"><div class="rb-title"><h1>${esc(b.list)}</h1><button type="button" class="rb-run" data-action="board-run" aria-expanded="${runOpen}" title="Run details">${b.live?'<span class="rb-live"></span>Live · ':''}updated ${esc(age(S.data.updated_at))}</button></div></div>
-      ${note?`<p class="small rb-note"><strong>${note}</strong></p>`:''}${lwButton()}${runOpen?`<p class="small muted rb-rundetail">${b.passes.length} pass${b.passes.length===1?'':'es'} · started ${esc(date(b.started_at))}${esc(asOf(b))}</p>`:''}
+    return RunView.strip()+`<div class="rb-head"><div class="rb-title"><h1>${esc(b.list)}</h1><button type="button" class="rb-run" data-action="board-run" aria-expanded="${runOpen}" title="Run details">${b.live?'<span class="rb-live"></span>Live · ':''}updated ${esc(age(S.data.updated_at))}</button>${lwButton()}</div></div>
+      ${note?`<p class="small rb-note"><strong>${note}</strong></p>`:''}${runOpen?`<p class="small muted rb-rundetail">${b.passes.length} pass${b.passes.length===1?'':'es'} · started ${esc(date(b.started_at))}${esc(asOf(b))}${lwNote()?'<br>'+esc(lwNote()):''}</p>`:''}
       <div class="rb-row rb-selects rb-scope">${daySel()}${providerSel(b,sel)}</div>
       <div class="rb-counts"><button type="button" class="rb-count${F.status==='all'?' on':''}" data-action="board-count" data-id="all" title="Show everyone"><strong>${total}</strong> patients</button>${states.map(count).join('')}</div>
       <div class="rb-filters"><div class="rb-views rb-tabs">${(()=>{const vc=viewCounts(b),sh=prefs().shade;return pill('board-view','review',`To review · <span id="rb-n-todo">${vc.todo}</span>`,F.view==='review'||(!sh&&F.view==='done'))+(sh?pill('board-view','done',`Reviewed · <span id="rb-n-done">${vc.done}</span>`,F.view==='done'):'');})()}${pill('board-view','list','All · '+allN,F.view==='list')}</div>

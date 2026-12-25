@@ -154,5 +154,6 @@ button.patient-code{display:inline-block;flex:none;min-height:0;margin:-8px -6px
 .rb-lw-sec{flex-basis:100%;display:flex;flex-direction:column;gap:3px;align-items:flex-start}
 .rb-lw-row{width:100%;font-size:13px}.rb-lw-row pre{white-space:pre-wrap;font:inherit;font-size:12.5px;margin:2px 0 4px 12px;color:var(--muted);max-height:9em;overflow:auto}
 .rb-lw-ab{margin-left:6px;font-size:12.1px;font-weight:700;color:var(--red)}.rb-lw-pend{font-size:13px}
-.rb-lw-bar{display:flex;align-items:center;gap:8px;margin:4px 0}.rb-watch[aria-pressed="true"]{font-weight:700}
+.rb-lw-go{background:none;border:0;padding:6px 0;margin:-6px 0;font:inherit;font-size:13.31px;color:var(--muted);cursor:pointer;white-space:nowrap}.rb-lw-go:disabled{opacity:.7;cursor:default}.rb-lw-go.bad{color:var(--amber)}
+.rb-watch[aria-pressed="true"]{font-weight:700}
 .rb-lw-face{margin-top:3px}
