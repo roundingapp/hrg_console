@@ -28,12 +28,14 @@ const Hosted=(()=>{
         if(e.code==='permission-denied')throw err('denied',403);throw err('Could not reach the console data. Check your connection.',503);}
       if(!m)throw err('No snapshot has been published yet.',503);
       meta=m;watch();
-      if(cache&&cache.gen===m.gen)return structuredClone(cache.data);
+      // Whose list the board opens on: the mini's names record, matched to this sign-in (2026-12-25).
+      const mine=d=>{const o=structuredClone(d);if(o.user)o.user.own_list=o.hosted?.own_lists?.[user.uid]||'';return o;};
+      if(cache&&cache.gen===m.gen)return mine(cache.data);
       const parts=await Promise.all([...Array(m.count).keys()].map(i=>getDocFromServer(doc(db,col,'chunk'+i)).then(s=>s.data())));
       if(parts.some(p=>!p||p.gen!==m.gen))continue;   // a newer snapshot landed mid-read; read again
       const data=await decode(parts.map(p=>p.data).join(''));
       cache={gen:m.gen,data};
-      return structuredClone(data);
+      return mine(data);
     }
     throw err('The snapshot kept changing while loading. Try again.',503);
   }
@@ -70,7 +72,7 @@ const Hosted=(()=>{
   });
   document.addEventListener('click',async e=>{
     if(!e.target.closest('[data-hosted-signout]'))return;
-    await fb().fns.signOut(fb().auth);cache=null;meta=null;col='console';if(unwatch)unwatch();unwatch=null;watching=false;S.data=null;if(banner)banner.hidden=true;login();
+    await fb().fns.signOut(fb().auth);cache=null;meta=null;col='console';if(unwatch)unwatch();unwatch=null;watching=false;S.data=null;RunBoard.forgetList();if(banner)banner.hidden=true;login();
   },true);
 
   // Provider-list chips on the Run board: wrap, never scroll sideways. Each shows when its

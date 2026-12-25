@@ -50,6 +50,14 @@ const RunBoard=(()=>{
   // Provider filter (master-list run, 10/30): tags come from today's provider-list walks.
   // My list = Dr. Sutaria's own list only, and only on his view (10/31).
   const MY_LIST='Sutaria';
+  // The board opens on the signed-in person's own list (Neil 2026-12-25: "console needs to auto load the provider
+  // list for whomever is logged in"). own_list comes from the web copy's sign-in; here the owner is Dr. Sutaria and any
+  // other account goes by its id. No list walked today under that name = everyone. A list picked by hand stays for
+  // this session, for that person only.
+  const me=()=>{const u=S.data?.user||{};return String(u.own_list||(u.role==='owner'?MY_LIST:u.id)||'').toLowerCase();};
+  function openOwnList(b){if(F.pickedBy===me())return;
+    F.provider=(b.providers||[]).find(x=>x.count>0&&x.label.toLowerCase()===me())?.label||'all';}
+  const forgetList=()=>{F.provider='all';delete F.pickedBy;remember();};
   const providerOk=p=>F.provider==='all'||(F.provider==='unassigned'?!(p.providers||[]).length:(p.providers||[]).includes(F.provider==='mine'?MY_LIST:F.provider));
   const GROUPS=[['unit','Unit'],['trigger','Lab trigger'],['status','Note status'],['device','Device'],['none','No grouping']];
   const ORDERS=[['newest','Newest activity first'],['oldest','Oldest activity first'],['bed','Unit & bed'],['name','Name A–Z']];
@@ -370,6 +378,7 @@ const RunBoard=(()=>{
   function page(){
     loadDays();const b=current();
     if(!b){const lr=stale()&&!pastDay?liveDay():'';return RunView.strip()+`<div class="rb-row rb-selects">${daySel()}</div>`+head('Morning run','No morning run today yet. The board fills in as soon as a run publishes its list.')+empty('No run to show',lr?'Today\u2019s run has not started. The latest run is from '+new Date(dayIso(lr)+'T12:00:00').toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'})+'.':'Start a morning run; every patient appears here before the first note.','clock')+(lr?`<p class="rb-row"><button type="button" class="btn" data-action="board-day" data-id="${lr}">Show latest run</button></p>`:'');}
+    openOwnList(b);
     // With a provider picked, the counts are that provider's patients and each count filters within them (Neil 2026-12-16).
     const mine=F.provider==='all'?null:b.patients.filter(providerOk);
     const c=mine?mine.reduce((m,p)=>(m[p.status]=(m[p.status]||0)+1,m),{processed:mine.filter(isProcessed).length,pended_consults:mine.filter(p=>p.status==='pended'&&p.consult).length}):(b.counts||{}),n=k=>k==='attention'?(c.failed||0)+(c.interrupted||0):c[k]||0;
@@ -410,12 +419,12 @@ const RunBoard=(()=>{
     else if(a==='board-status')F.status=b.dataset.id;
     else if(a==='board-count'){const id=b.dataset.id;F.status=(F.status===id||id==='all')?'all':id;if(F.status!=='all'){F.view='list';F.tier=0;F.building='all';F.query='';}held.clear();}
     else if(a==='board-building')F.building=b.dataset.id;
-    else if(a==='board-provider')F.provider=b.dataset.id;
+    else if(a==='board-provider'){F.provider=b.dataset.id;F.pickedBy=me();}
     else if(a==='board-unreview'){const id=b.dataset.id;delete shades[id];held.delete(id);try{localStorage.setItem(shadeKey,JSON.stringify(shades));}catch{}}
     else return false;
     remember();render();return true;
   }
   function refreshResults(){const root=$('#board-results');if(root)root.innerHTML=results();const b=current();if(b)syncTierLeft(b);syncCardControls();}
   function search(value){F.query=value;refreshResults();}
-  return {page,action,search,fishbone,settingsBlock};
+  return {page,action,search,fishbone,settingsBlock,forgetList};
 })();
